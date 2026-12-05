@@ -216,11 +216,13 @@ function viewAuth(mode) {
           email, password,
           options: { data: { nickname: fd.get("nickname") } },
         });
-        if (!res.user) throw new Error("注册失败，邮箱可能已被注册");
+        if (res.data?.error || !res.data?.user)
+          throw new Error(res.data?.error?.message || "注册失败");
         toast("注册成功");
       } else {
         res = await Auth.signInWithPassword({ email, password });
-        if (!res.user) throw new Error("邮箱或密码错误");
+        if (res.data?.error || !res.data?.user)
+          throw new Error(res.data?.error?.message || "邮箱或密码错误");
         toast("登录成功");
       }
       // 关键：刷新本地登录态，否则后续 requireLogin 全部失败
