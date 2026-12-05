@@ -157,6 +157,14 @@ const DB = (() => {
       // 列名统一用 provider_id（=发布者）
       const row = { ...body, provider_id: body.publisher_id };
       delete row.publisher_id;
+      // 兜底：注册早于建档触发器的老账号可能没有档案行，先补上
+      const { data: prof } = await client
+        .from("profiles").select("id").eq("id", row.provider_id).maybeSingle();
+      if (!prof) {
+        const { error } = await client.from("profiles")
+          .insert({ id: row.provider_id, nickname: "用户", role: "customer" });
+        if (error) throw new Error(error.message);
+      }
       const { data, error } = await client.from("services").insert(row).select().single();
       if (error) throw new Error(error.message);
       return data;
