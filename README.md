@@ -12,7 +12,7 @@
 ## 一、初始化数据库（5 分钟）
 
 1. 注册 [supabase.com](https://supabase.com)（免费档够用），新建项目
-2. 左侧 SQL Editor，把 `supabase/schema.sql` 整段粘贴执行（建表 + RLS + 注册自动建档案的触发器）
+2. 左侧 SQL Editor，把 `supabase/schema-clean.sql` 整段粘贴执行（建表 + RLS + 注册自动建档案的触发器）
 3. 设置 → API，复制 **Project URL** 和 **anon public key**
 4. Authentication → Settings，把 **Confirm email** 暂时关掉（测试期免邮箱验证；正式上线再打开）
 

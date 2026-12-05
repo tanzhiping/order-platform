@@ -1,0 +1,65 @@
+create table if not exists profiles (
+  id uuid primary key references auth.users(id) on delete cascade,
+  nickname text not null,
+  role text not null check (role in ('provider','customer')),
+  created_at timestamptz not null default now()
+);
+
+create table if not exists services (
+  id uuid primary key default gen_random_uuid(),
+  provider_id uuid not null references profiles(id) on delete cascade,
+  title text not null,
+  description text not null,
+  price numeric not null default 0 check (price >= 0),
+  category text not null default '其他',
+  image_url text,
+  status text not null default 'active' check (status in ('active','closed')),
+  created_at timestamptz not null default now()
+);
+create index if not exists services_status_idx on services(status);
+
+create table if not exists orders (
+  id uuid primary key default gen_random_uuid(),
+  service_id uuid not null references services(id) on delete cascade,
+  customer_id uuid not null references profiles(id) on delete cascade,
+  provider_id uuid not null references profiles(id) on delete cascade,
+  note text,
+  contact text not null,
+  status text not null default 'pending'
+         check (status in ('pending','accepted','completed','cancelled')),
+  created_at timestamptz not null default now()
+);
+create index if not exists orders_customer_idx on orders(customer_id);
+create index if not exists orders_provider_idx on orders(provider_id);
+
+alter table profiles enable row level security;
+alter table services enable row level security;
+alter table orders enable row level security;
+
+create policy "profiles_read_all" on profiles for select using (true);
+create policy "profiles_insert_own"  on profiles for insert with check (id = auth.uid());
+create policy "profiles_update_own"  on profiles for update using (id = auth.uid());
+
+create policy "services_read_all"     on services for select using (true);
+create policy "services_insert_own"  on services for insert with check (provider_id = auth.uid());
+create policy "services_update_own"  on services for update using (provider_id = auth.uid());
+create policy "services_delete_own"  on services for delete using (provider_id = auth.uid());
+
+create policy "orders_read_parties" on orders for select
+  using (customer_id = auth.uid() or provider_id = auth.uid());
+create policy "orders_insert_customer" on orders for insert
+  with check (customer_id = auth.uid());
+create policy "orders_update_provider" on orders for update
+  using (provider_id = auth.uid());
+
+create or replace function public.handle_new_user()
+returns trigger as '
+begin
+  insert into public.profiles (id, nickname, role)
+  values (new.id, coalesce(new.raw_user_meta_data->>''nickname'', ''用户''), ''customer'');
+  return new;
+end;' language plpgsql security definer;
+
+create or replace trigger on_auth_user_created
+  after insert on auth.users
+  for each row execute function public.handle_new_user();
