@@ -1,6 +1,10 @@
 /* 认证封装：mock 模式用 localStorage（免注册直接玩），否则走真实 Supabase */
 const Auth = (() => {
   const useMock = () => !!(window.SUPABASE_CONFIG && window.SUPABASE_CONFIG.mock);
+  // 真实模式的 Supabase 客户端（UMD 全局只有 createClient，auth 在 client 实例上）
+  const realClient = () => supabase.createClient(
+    window.SUPABASE_CONFIG.url, window.SUPABASE_CONFIG.anonKey
+  );
 
   async function getSession() {
     if (useMock()) {
@@ -10,7 +14,7 @@ const Auth = (() => {
         data: { session: uid ? { user: { id: uid, email } } : null },
       };
     }
-    return window.supabase.auth.getSession();
+    return realClient().auth.getSession();
   }
 
   async function signUp({ email, password, options }) {
@@ -28,7 +32,7 @@ const Auth = (() => {
       localStorage.setItem("mock_email", email);
       return { data: { user: { id, email } }, user: { id, email } };
     }
-    return window.supabase.auth.signUp({ email, password, options });
+    return realClient().auth.signUp({ email, password, options });
   }
 
   async function signInWithPassword({ email, password }) {
@@ -40,7 +44,7 @@ const Auth = (() => {
       localStorage.setItem("mock_email", email);
       return { data: { user: { id: u.id, email } }, user: { id: u.id, email } };
     }
-    return window.supabase.auth.signInWithPassword({ email, password });
+    return realClient().auth.signInWithPassword({ email, password });
   }
 
   async function signOut() {
@@ -49,7 +53,7 @@ const Auth = (() => {
       localStorage.removeItem("mock_email");
       return;
     }
-    return window.supabase.auth.signOut();
+    return realClient().auth.signOut();
   }
 
   return { getSession, signUp, signInWithPassword, signOut };
