@@ -1,19 +1,21 @@
-/* 数据访问层：mock 模式（localStorage 本地演示）或真实 Supabase */
+/* 数据访问层：任务接单大厅（mock 模式 localStorage / 真实 Supabase） */
 const DB = (() => {
   const useMock = () => !!(window.SUPABASE_CONFIG && window.SUPABASE_CONFIG.mock);
 
-  /* ============ mock 实现（接口与真实版一致） ============ */
+  /* ============ mock 实现 ============ */
   function createMockDb() {
     const read = (k) => JSON.parse(localStorage.getItem(k) || "[]");
     const write = (k, v) => localStorage.setItem(k, JSON.stringify(v));
     const uid = () =>
       (crypto.randomUUID ? crypto.randomUUID() : "id-" + Date.now() + Math.random());
-    const profiles = () => read("profiles");
-    const nickOf = (id) => profiles().find((p) => p.id === id)?.nickname || "服务者";
+    const tasks = () => read("services");
+    const accs = () => read("orders");
+    const nickOf = (id) =>
+      read("profiles").find((p) => p.id === id)?.nickname || "用户";
 
     async function getProfile(id) {
-      let p = profiles().find((x) => x.id === id);
-      if (!p) { // 模拟注册触发器：首次访问自动建档案
+      let p = read("profiles").find((x) => x.id === id);
+      if (!p) {
         const users = JSON.parse(localStorage.getItem("mock_users") || "{}");
         const email = localStorage.getItem("mock_email") || "";
         p = {
@@ -23,93 +25,98 @@ const DB = (() => {
           role: "customer",
           created_at: new Date().toISOString(),
         };
-        const list = profiles();
+        const list = read("profiles");
         list.push(p);
         write("profiles", list);
       }
       return p;
     }
     async function updateProfile(id, patch) {
-      const list = profiles();
+      const list = read("profiles");
       const i = list.findIndex((x) => x.id === id);
       if (i < 0) throw new Error("用户不存在");
       list[i] = { ...list[i], ...patch };
       write("profiles", list);
     }
 
-    async function listServices({ keyword = "", category = "" } = {}) {
-      return read("services")
-        .filter((s) => s.status === "active")
-        .filter((s) => !keyword || s.title.includes(keyword)
-          || (s.description || "").includes(keyword))
-        .filter((s) => !category || s.category === category)
-        .map((s) => ({ ...s, provider: { nickname: nickOf(s.provider_id) } }))
+    // 大厅任务：只显示 active 的、排除自己的
+    async function listTasks({ keyword = "", category = "", excludeUid } = {}) {
+      return tasks()
+        .filter((t) => t.status === "active")
+        .filter((t) => t.provider_id !== excludeUid)
+        .filter((t) => !keyword || t.title.includes(keyword)
+          || (t.description || "").includes(keyword))
+        .filter((t) => !category || t.category === category)
+        .map((t) => ({ ...t, publisher: { nickname: nickOf(t.provider_id) } }))
         .sort((a, b) => b.created_at.localeCompare(a.created_at));
     }
-    async function getService(id) {
-      const s = read("services").find((x) => x.id === id);
-      if (!s) throw new Error("服务不存在");
-      return { ...s, provider: { nickname: nickOf(s.provider_id) } };
+    async function getTask(id) {
+      const t = tasks().find((x) => x.id === id);
+      if (!t) throw new Error("任务不存在");
+      return { ...t, publisher: { nickname: nickOf(t.provider_id) } };
     }
-    async function createService(body) {
-      const svc = { id: uid(), status: "active", created_at: new Date().toISOString(), ...body };
-      const list = read("services"); list.push(svc); write("services", list);
-      return svc;
+    async function createTask(body) {
+      const t = { id: uid(), status: "active", created_at: new Date().toISOString(),
+        ...body, provider_id: body.publisher_id };
+      delete t.publisher_id;
+      const list = tasks(); list.push(t); write("services", list);
+      return t;
     }
-    async function updateService(id, patch) {
-      const list = read("services");
+    async function updateTask(id, patch) {
+      const list = tasks();
       const i = list.findIndex((x) => x.id === id);
-      if (i < 0) throw new Error("服务不存在");
+      if (i < 0) throw new Error("任务不存在");
       list[i] = { ...list[i], ...patch }; write("services", list);
     }
-    async function deleteService(id) {
-      write("services", read("services").filter((s) => s.id !== id));
-      write("orders", read("orders").filter((o) => o.service_id !== id));
+    async function deleteTask(id) {
+      write("services", tasks().filter((t) => t.id !== id));
+      write("orders", accs().filter((o) => o.service_id !== id));
     }
-    async function myServices(uid) {
-      return read("services")
-        .filter((s) => s.provider_id === uid)
+    async function myPublishedTasks(uid) {
+      return tasks()
+        .filter((t) => t.provider_id === uid)
         .sort((a, b) => b.created_at.localeCompare(a.created_at));
     }
 
-    async function createOrder(body) {
-      const svc = read("services").find((s) => s.id === body.service_id);
-      if (!svc) throw new Error("服务不存在");
-      const order = { id: uid(), status: "pending", created_at: new Date().toISOString(), ...body };
-      const list = read("orders"); list.push(order); write("orders", list);
-      return order;
+    async function acceptTask(body) {
+      const t = tasks().find((s) => s.id === body.task_id);
+      if (!t) throw new Error("任务不存在");
+      if (t.status !== "active") throw new Error("任务已被接取或已关闭");
+      // 一个任务只能被一个人接取
+      if (accs().some((o) => o.service_id === body.task_id && o.status !== "cancelled")) {
+        throw new Error("该任务已被接取");
+      }
+      const a = { id: uid(), status: "accepted", created_at: new Date().toISOString(), ...body };
+      const list = accs(); list.push(a); write("orders", list);
+      // 任务进入进行中
+      await updateTask(body.task_id, { status: "in_progress" });
+      return a;
     }
-    async function setOrderStatus(id, status) {
-      const list = read("orders");
+    async function setAcceptanceStatus(id, status) {
+      const list = accs();
       const i = list.findIndex((x) => x.id === id);
-      if (i < 0) throw new Error("订单不存在");
+      if (i < 0) throw new Error("接取记录不存在");
       list[i].status = status; write("orders", list);
+      // 完成时把任务也标记掉
+      if (status === "completed") {
+        const t = accs().find((x) => x.id === id);
+        if (t) await updateTask(t.service_id, { status: "closed" });
+      }
     }
-    async function myOrdersAsProvider(uid) {
-      return read("orders")
-        .filter((o) => o.provider_id === uid)
-        .map((o) => ({
-          ...o,
-          service: (() => { const s = read("services").find((x) => x.id === o.service_id);
-            return s ? { title: s.title, price: s.price } : null; })(),
-        }))
-        .sort((a, b) => b.created_at.localeCompare(a.created_at));
-    }
-    async function myOrdersAsCustomer(uid) {
-      return read("orders")
+    async function myAcceptedTasks(uid) {
+      return accs()
         .filter((o) => o.customer_id === uid)
-        .map((o) => ({
-          ...o,
-          service: (() => { const s = read("services").find((x) => x.id === o.service_id);
-            return s ? { title: s.title } : null; })(),
-        }))
+        .map((o) => {
+          const t = tasks().find((x) => x.id === o.service_id);
+          return { ...o, task: t ? { title: t.title, price: t.price } : null };
+        })
         .sort((a, b) => b.created_at.localeCompare(a.created_at));
     }
 
     return {
       getProfile, updateProfile,
-      listServices, getService, createService, updateService, deleteService, myServices,
-      createOrder, setOrderStatus, myOrdersAsProvider, myOrdersAsCustomer,
+      listTasks, getTask, createTask, updateTask, deleteTask, myPublishedTasks,
+      acceptTask, setAcceptanceStatus, myAcceptedTasks,
     };
   }
 
@@ -124,11 +131,12 @@ const DB = (() => {
       const { error } = await client.from("profiles").update(patch).eq("id", uid);
       if (error) throw new Error(error.message);
     }
-    async function listServices({ keyword = "", category = "" } = {}) {
+    async function listTasks({ keyword = "", category = "", excludeUid } = {}) {
       let q = client.from("services")
-        .select("*, provider:profiles(nickname)")
+        .select("*, publisher:profiles(nickname)")
         .eq("status", "active")
         .order("created_at", { ascending: false });
+      if (excludeUid) q = q.neq("provider_id", excludeUid);
       if (keyword) {
         q = q.or(`title.ilike.%${keyword}%,description.ilike.%${keyword}%`);
       }
@@ -137,56 +145,59 @@ const DB = (() => {
       if (error) throw new Error(error.message);
       return data || [];
     }
-    async function getService(id) {
+    async function getTask(id) {
       const { data, error } = await client
         .from("services")
-        .select("*, provider:profiles(nickname)")
+        .select("*, publisher:profiles(nickname)")
         .eq("id", id).single();
       if (error) throw new Error(error.message);
       return data;
     }
-    async function createService(body) {
-      const { data, error } = await client.from("services").insert(body).select().single();
+    async function createTask(body) {
+      // 列名统一用 provider_id（=发布者）
+      const row = { ...body, provider_id: body.publisher_id };
+      delete row.publisher_id;
+      const { data, error } = await client.from("services").insert(row).select().single();
       if (error) throw new Error(error.message);
       return data;
     }
-    async function updateService(id, patch) {
+    async function updateTask(id, patch) {
       const { error } = await client.from("services").update(patch).eq("id", id);
       if (error) throw new Error(error.message);
     }
-    async function deleteService(id) {
+    async function deleteTask(id) {
       const { error } = await client.from("services").delete().eq("id", id);
       if (error) throw new Error(error.message);
     }
-    async function myServices(uid) {
+    async function myPublishedTasks(uid) {
       const { data, error } = await client
         .from("services").select("*").eq("provider_id", uid)
         .order("created_at", { ascending: false });
       if (error) throw new Error(error.message);
       return data || [];
     }
-    async function createOrder(body) {
-      const { data, error } = await client.from("orders").insert(body).select().single();
+    async function acceptTask(body) {
+      // 走 SECURITY DEFINER 函数：插接取记录 + 任务置为进行中（绕过 RLS 的跨用户更新）
+      const { data, error } = await client.rpc("accept_task", {
+        p_task_id: body.task_id,
+        p_taker_id: body.taker_id,
+        p_note: body.note,
+      });
       if (error) throw new Error(error.message);
       return data;
     }
-    async function setOrderStatus(id, status) {
-      const { error } = await client.from("orders").update({ status }).eq("id", id);
+    async function setAcceptanceStatus(id, status) {
+      if (status === "completed") {
+        const { error } = await client.rpc("complete_task", { p_order_id: id });
+      } else {
+        const { error } = await client.from("orders").update({ status }).eq("id", id);
+      }
       if (error) throw new Error(error.message);
     }
-    async function myOrdersAsProvider(uid) {
+    async function myAcceptedTasks(uid) {
       const { data, error } = await client
         .from("orders")
-        .select("*, service:services(title, price)")
-        .eq("provider_id", uid)
-        .order("created_at", { ascending: false });
-      if (error) throw new Error(error.message);
-      return data || [];
-    }
-    async function myOrdersAsCustomer(uid) {
-      const { data, error } = await client
-        .from("orders")
-        .select("*, service:services(title)")
+        .select("*, task:services(title, price)")
         .eq("customer_id", uid)
         .order("created_at", { ascending: false });
       if (error) throw new Error(error.message);
@@ -194,8 +205,8 @@ const DB = (() => {
     }
     return {
       getProfile, updateProfile,
-      listServices, getService, createService, updateService, deleteService, myServices,
-      createOrder, setOrderStatus, myOrdersAsProvider, myOrdersAsCustomer,
+      listTasks, getTask, createTask, updateTask, deleteTask, myPublishedTasks,
+      acceptTask, setAcceptanceStatus, myAcceptedTasks,
     };
   }
 
@@ -206,8 +217,7 @@ const DB = (() => {
     throw new Error("missing supabase config");
   }
   const client = supabase.createClient(
-    window.SUPABASE_CONFIG.url,
-    window.SUPABASE_CONFIG.anonKey
+    window.SUPABASE_CONFIG.url, window.SUPABASE_CONFIG.anonKey
   );
   return createRealDb(client);
 })();

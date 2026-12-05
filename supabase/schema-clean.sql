@@ -13,7 +13,7 @@ create table if not exists services (
   price numeric not null default 0 check (price >= 0),
   category text not null default '其他',
   image_url text,
-  status text not null default 'active' check (status in ('active','closed')),
+  status text not null default 'active' check (status in ('active','in_progress','closed')),
   created_at timestamptz not null default now()
 );
 create index if not exists services_status_idx on services(status);
@@ -63,3 +63,23 @@ end;' language plpgsql security definer;
 create or replace trigger on_auth_user_created
   after insert on auth.users
   for each row execute function public.handle_new_user();
+
+
+create or replace function public.accept_task(p_task_id uuid, p_taker_id uuid, p_note text)
+returns void as $$
+begin
+  insert into orders (service_id, customer_id, provider_id, note, status)
+  values (p_task_id, p_taker_id,
+          (select provider_id from services where id = p_task_id),
+          p_note, coalesce(p_note, ''), 'accepted');
+  update services set status = 'in_progress'
+  where id = p_task_id and status = 'active';
+end; $$ language plpgsql security definer;
+
+create or replace function public.complete_task(p_order_id uuid)
+returns void as $$
+begin
+  update orders set status = 'completed' where id = p_order_id;
+  update services set status = 'closed'
+  where id = (select service_id from orders where id = p_order_id);
+end; $$ language plpgsql security definer;
