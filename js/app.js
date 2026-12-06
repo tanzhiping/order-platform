@@ -297,13 +297,13 @@ async function viewMine() {
     viewMine();
   });
   pubList.querySelectorAll("[data-approve]").forEach((b) => b.onclick = async () => {
-    await DB.reviewOrder(b.dataset.approve, true);
+    await DB.reviewOrder(b.dataset.approve, true, state.user.id);
     toast("验收通过，订单已完成");
     viewMine();
   });
   pubList.querySelectorAll("[data-reject]").forEach((b) => b.onclick = async () => {
     if (!confirm("驳回交付？订单回到进行中，接取人可以重新提交")) return;
-    await DB.reviewOrder(b.dataset.reject, false);
+    await DB.reviewOrder(b.dataset.reject, false, state.user.id);
     toast("已驳回");
     viewMine();
   });
@@ -338,12 +338,12 @@ async function viewMine() {
       </div>`).join("")
     : `<p class="empty">还没有接取的任务，<a href="#/">去大厅看看</a></p>`;
   accList.querySelectorAll("[data-submit]").forEach((b) => b.onclick = async () => {
-    await DB.submitOrder(b.dataset.submit);
+    await DB.submitOrder(b.dataset.submit, state.user.id);
     toast("已提交交付，等待发布方验收");
     viewMine();
   });
   accList.querySelectorAll("[data-resubmit]").forEach((b) => b.onclick = async () => {
-    await DB.submitOrder(b.dataset.resubmit);
+    await DB.submitOrder(b.dataset.resubmit, state.user.id);
     toast("已重新提交交付");
     viewMine();
   });

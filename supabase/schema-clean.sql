@@ -84,13 +84,13 @@ begin
   where id = (select service_id from orders where id = p_order_id);
 end; $$ language plpgsql security definer;
 
--- 接取人提交交付：accepted → submitted（仅接取人本人）
-create or replace function public.submit_order(p_order_id uuid)
+-- 接取人提交交付：accepted → submitted（仅接取人本人；手机号体系无 auth 会话，用 p_actor_id 校验归属）
+create or replace function public.submit_order(p_order_id uuid, p_actor_id uuid)
 returns void as $$
 declare affected int;
 begin
   update orders set status = 'submitted'
-   where id = p_order_id and customer_id = auth.uid() and status = 'accepted';
+   where id = p_order_id and customer_id = p_actor_id and status = 'accepted';
   get diagnostics affected = row_count;
   if affected = 0 then
     raise exception '无法提交交付：只有接取人可以提交，且订单需处于进行中';
@@ -98,12 +98,12 @@ begin
 end; $$ language plpgsql security definer set search_path = public;
 
 -- 发布者验收：submitted → completed（服务关闭）或驳回回 accepted
-create or replace function public.review_order(p_order_id uuid, p_approved boolean)
+create or replace function public.review_order(p_order_id uuid, p_actor_id uuid, p_approved boolean)
 returns void as $$
 declare affected int;
 begin
   update orders set status = 'completed'
-   where id = p_order_id and provider_id = auth.uid() and status = 'submitted';
+   where id = p_order_id and provider_id = p_actor_id and status = 'submitted';
   get diagnostics affected = row_count;
   if affected > 0 then
     update services set status = 'closed'
@@ -111,7 +111,7 @@ begin
     return;
   end if;
   update orders set status = 'accepted'
-   where id = p_order_id and provider_id = auth.uid() and status = 'submitted';
+   where id = p_order_id and provider_id = p_actor_id and status = 'submitted';
   get diagnostics affected = row_count;
   if affected = 0 then
     raise exception '无法验收：只有发布者可以处理待验收订单';

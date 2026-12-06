@@ -107,18 +107,20 @@ const DB = (() => {
         if (t) await updateTask(t.service_id, { status: "closed" });
       }
     }
-    async function submitOrder(id) {
+    async function submitOrder(id, uid) {
       const list = accs();
       const i = list.findIndex((x) => x.id === id);
       if (i < 0) throw new Error("接取记录不存在");
       if (list[i].status !== "accepted") throw new Error("当前状态不可提交交付");
+      if (list[i].customer_id !== uid) throw new Error("只有接取人可以提交交付");
       list[i].status = "submitted"; write("orders", list);
     }
-    async function reviewOrder(id, approved) {
+    async function reviewOrder(id, approved, uid) {
       const list = accs();
       const i = list.findIndex((x) => x.id === id);
       if (i < 0) throw new Error("接取记录不存在");
       if (list[i].status !== "submitted") throw new Error("该订单不在待验收状态");
+      if (list[i].provider_id !== uid) throw new Error("只有发布者可以验收");
       if (approved) {
         list[i].status = "completed"; write("orders", list);
         const t = accs().find((x) => x.id === id);
@@ -249,12 +251,14 @@ const DB = (() => {
       }
       if (error) throw new Error(error.message);
     }
-    async function submitOrder(id) {
-      const { error } = await client.rpc("submit_order", { p_order_id: id });
+    async function submitOrder(id, uid) {
+      const { error } = await client.rpc("submit_order", { p_order_id: id, p_actor_id: uid });
       if (error) throw new Error(error.message);
     }
-    async function reviewOrder(id, approved) {
-      const { error } = await client.rpc("review_order", { p_order_id: id, p_approved: approved });
+    async function reviewOrder(id, approved, uid) {
+      const { error } = await client.rpc("review_order", {
+        p_order_id: id, p_approved: approved, p_actor_id: uid,
+      });
       if (error) throw new Error(error.message);
     }
     // 发布者视角：等我验收的订单（进行中 / 待验收）
