@@ -25,6 +25,7 @@ create table if not exists orders (
   provider_id uuid not null references profiles(id) on delete cascade,
   note text,
   contact text not null,
+  deliverable_url text,  -- 接取人提交的交付文件链接
   status text not null default 'pending'
          check (status in ('pending','accepted','submitted','completed','cancelled')),
   created_at timestamptz not null default now()
@@ -65,6 +66,16 @@ end;' language plpgsql security definer;
 create or replace trigger on_auth_user_created
   after insert on auth.users
   for each row execute function public.handle_new_user();
+
+-- ===== 文件上传（封面图 / 交付文件）=====
+-- bucket 用 SQL 建（Management API 的 buckets 端点 404）：
+--   insert into storage.buckets (id, name, public) values ('uploads', 'uploads', true)
+-- storage.objects 的 RLS：insert/select 都放宽为 true（手机号体系无 auth 会话）
+--   drop policy if exists "uploads_insert_anon" on storage.objects;
+--   create policy "uploads_insert_anon" on storage.objects for insert with check (true);
+--   drop policy if exists "uploads_select_anon" on storage.objects;
+--   create policy "uploads_select_anon" on storage.objects for select using (true);
+-- 前端：client.storage.from("uploads").upload(path, file) → getPublicUrl
 
 
 create or replace function public.accept_task(p_task_id uuid, p_taker_id uuid, p_note text)
