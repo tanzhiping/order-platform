@@ -47,6 +47,15 @@ const Auth = (() => {
     return realClient().auth.signInWithPassword({ email, password });
   }
 
+  // 重发验证邮件：对未验证的已注册邮箱再调 signUp，Supabase 会重发确认邮件
+  async function resendConfirmation(email) {
+    if (useMock()) return;
+    return realClient().auth.signUp({
+      email,
+      password: "Resend-" + Math.random().toString(36).slice(2, 10),
+    });
+  }
+
   async function signOut() {
     if (useMock()) {
       localStorage.removeItem("mock_uid");

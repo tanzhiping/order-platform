@@ -28,8 +28,24 @@ function showVerifyPanel(email) {
       <h1>验证邮件已发送</h1>
       <p class="muted">我们给 <b>${esc(email)}</b> 发了一封验证邮件，
         点击邮件里的链接完成验证，然后回来登录。</p>
+      <p class="muted small">链接打不开？多半是链接太长被邮件客户端截断，
+        点下面按钮重发一封新的。</p>
+      <button id="resend-btn" class="primary">重发验证邮件</button>
       <p class="switch"><a href="#/login">去登录</a></p>
     </div>`;
+  $("#resend-btn").onclick = async () => {
+    const btn = $("#resend-btn");
+    btn.disabled = true;
+    btn.textContent = "已发送，请查收…";
+    try {
+      await Auth.resendConfirmation(email);
+      toast("已重发，请查收新邮件");
+    } catch (e) {
+      btn.disabled = false;
+      btn.textContent = "重发失败，重试";
+      toast("重发失败：" + e.message);
+    }
+  };
 }
 
 async function loadUser() {
@@ -382,7 +398,7 @@ function viewAuth(mode) {
           // 客户端可能吞掉 email_not_confirmed 错误，统一先查验证状态
           const confirmed = await DB.checkEmailConfirmed(email);
           if (!confirmed) {
-            toast("邮箱还没验证，请先到邮箱点击确认链接");
+            showVerifyPanel(email);
             return;
           }
           throw new Error(res.data?.error?.message || "邮箱或密码错误");
