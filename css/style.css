@@ -146,13 +146,6 @@ button.danger { color: var(--danger); }
 .muted { color: var(--muted); font-size: 13px; margin: 4px 0; }
 
 .hidden { display: none !important; }
-button:disabled { opacity: .45; cursor: not-allowed; }
-.file-label {
-  display: inline-flex; align-items: center; gap: 4px;
-  padding: 5px 10px; border: 1px solid var(--line); border-radius: 10px;
-  background: var(--card); font-size: 12px; color: var(--ink);
-}
-.file-label input { display: none; }
 .code-row { display: flex; gap: 8px; }
 .code-row input { flex: 1; }
 .code-row button {

@@ -150,10 +150,7 @@ async function viewTask(id) {
   const order = await DB.getOrderForTask(id).catch(() => null);
   const takerLine = order
     ? `<p class="muted">接取人：${esc(order.taker?.nickname || "用户")} · ${
-        order.status === "submitted" ? "已提交交付，等待发布方验收" : "开工中"}</p>
-       ${order.status === "submitted" && order.deliverable_url
-         ? `<p class="muted"><a href="${esc(order.deliverable_url)}" target="_blank">查看交付文件</a></p>`
-         : ""}`
+        order.status === "submitted" ? "已提交交付，等待发布方验收" : "开工中"}</p>`
     : "";
 
   view.innerHTML = `
@@ -217,35 +214,23 @@ function viewPublish() {
           <label>分类<select name="category">${CATEGORIES.map((c) =>
             `<option>${esc(c)}</option>`).join("")}</select></label>
         </div>
-        <label>封面图（本地上传，可选）
-          <input name="image" type="file" accept="image/*"></label>
-        <div id="img-preview" class="muted"></div>
+        <label>封面图链接（可选）<input name="image_url" placeholder="https://…"></label>
         <button class="primary" type="submit">发布到大厅</button>
       </form>
       <p class="switch"><a href="#/">返回大厅</a></p>
     </div>`;
 
-  const imgInput = view.querySelector('input[name="image"]');
-  const imgPreview = $("#img-preview");
-  imgInput.onchange = () => {
-    imgPreview.textContent = imgInput.files[0]
-      ? "封面：" + imgInput.files[0].name : "";
-  };
-
   $("#task-form").onsubmit = async (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
     try {
-      const imageUrl = imgInput.files[0]
-        ? await DB.uploadFile(imgInput.files[0], "covers")
-        : null;
       await DB.createTask({
         publisher_id: state.user.id,
         title: fd.get("title"),
         description: fd.get("description"),
         price: Number(fd.get("price")),
         category: fd.get("category"),
-        image_url: imageUrl,
+        image_url: fd.get("image_url") || null,
       });
       toast("已发布到大厅");
       location.hash = "#/";
@@ -280,7 +265,6 @@ async function viewMine() {
   pubList.innerHTML = published.length
     ? published.map((t) => {
         const o = orderByService[t.id];
-        const locked = !!o; // 被接取后直到验收结束不可删除
         return `
       <div class="ord-item">
         <div>
@@ -298,9 +282,7 @@ async function viewMine() {
             ? `<button class="primary small" data-approve="${o.id}">验收通过</button>
                <button data-reject="${o.id}">驳回</button>`
             : ""}
-          ${locked
-            ? `<button disabled title="任务已被接取，验收结束前不可删除">删除</button>`
-            : `<button data-del="${t.id}" class="danger">删除</button>`}
+          <button data-del="${t.id}" class="danger">删除</button>
         </div>
       </div>`; }).join("")
     : `<p class="empty">还没有发布过任务，<a href="#/publish">去发布</a></p>`;
@@ -343,18 +325,12 @@ async function viewMine() {
           <p class="muted">悬赏 ${money(a.task?.price || 0)} · 接取于 ${
             new Date(a.created_at).toLocaleString("zh-CN")}</p>
           ${a.status === "submitted"
-            ? `<p class="muted">已提交交付，等待发布方验收</p>
-               ${a.deliverable_url
-                 ? `<a class="muted" href="${esc(a.deliverable_url)}" target="_blank">查看交付文件</a>`
-                 : ""}`
-            : ""}
+            ? `<p class="muted">已提交交付，等待发布方验收</p>` : ""}
           ${a.note ? `<p class="muted">备注：${esc(a.note)}</p>` : ""}
         </div>
         <div class="svc-ops">
           ${a.status === "accepted"
-            ? `<label class="file-label">交付文件（可选）
-                 <input type="file" data-file="${a.id}"></label>
-               <button class="primary small" data-submit="${a.id}">提交交付</button>`
+            ? `<button class="primary small" data-submit="${a.id}">提交交付</button>`
             : a.status === "submitted"
               ? `<button data-resubmit="${a.id}">重新提交</button>`
               : ""}
@@ -362,22 +338,14 @@ async function viewMine() {
       </div>`).join("")
     : `<p class="empty">还没有接取的任务，<a href="#/">去大厅看看</a></p>`;
   accList.querySelectorAll("[data-submit]").forEach((b) => b.onclick = async () => {
-    const fileInput = accList.querySelector(`input[data-file="${b.dataset.submit}"]`);
-    const file = fileInput?.files?.[0] || null;
-    try {
-      await DB.submitOrder(b.dataset.submit, state.user.id, file);
-      toast(file ? "交付文件已上传，等待发布方验收" : "已提交交付，等待发布方验收");
-      viewMine();
-    } catch (err) { toast("提交失败：" + err.message); }
+    await DB.submitOrder(b.dataset.submit, state.user.id);
+    toast("已提交交付，等待发布方验收");
+    viewMine();
   });
   accList.querySelectorAll("[data-resubmit]").forEach((b) => b.onclick = async () => {
-    const fileInput = accList.querySelector(`input[data-file="${b.dataset.resubmit}"]`);
-    const file = fileInput?.files?.[0] || null;
-    try {
-      await DB.submitOrder(b.dataset.resubmit, state.user.id, file);
-      toast(file ? "交付文件已重新上传" : "已重新提交交付");
-      viewMine();
-    } catch (err) { toast("提交失败：" + err.message); }
+    await DB.submitOrder(b.dataset.resubmit, state.user.id);
+    toast("已重新提交交付");
+    viewMine();
   });
 }
 
