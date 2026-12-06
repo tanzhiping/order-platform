@@ -209,8 +209,9 @@ async function viewTask(id) {
           note: new FormData(form).get("note") || null,
         });
         toast("接取成功，请完成支付");
-        // 进入支付流程
-        location.hash = "#/pay/" + a.id;
+        // 进入支付流程（RPC 返回 uuid 字符串或 {id} 对象，兼容两者）
+        const orderId = typeof a === "string" ? a : a?.id;
+        location.hash = "#/pay/" + orderId;
       } catch (err) { toast("接取失败：" + err.message); }
     };
   }
