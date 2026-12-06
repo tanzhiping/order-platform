@@ -7,11 +7,14 @@
 - Supabase 项目 `order-platform`（ref: `zwkhferqubmohdzqqvzz`，首尔节点，免费档）
 
 ## 核心流程（已完成）
-手机号注册（验证码+密码）→ 发布任务 → 大厅只显示**他人**待接任务（搜索+分类）→ 接取（填备注，
-RPC `accept_task`：插 orders + 任务置 in_progress）→ 接取人在「我的任务」点**提交交付**
-（RPC `submit_order`：accepted → submitted）→ 发布者**验收通过/驳回**（RPC `review_order`：
-submitted → completed + 服务关闭，或驳回回 accepted 供重新提交）→ 登录双模式：密码（默认）/验证码。
-2026-12-06 新增交付验收环节，修复任务详情页 isMine 误用 publisher_id 的线上 bug。
+手机号注册（验证码+密码，**同一手机号只能注册一个用户**——phone_auth register 查重）→ 发布任务（封面图**本地上传**，
+Storage bucket `uploads`，路径 covers/）→ 大厅只显示**他人**待接任务（搜索+分类）→ 接取（填备注，
+RPC `accept_task`：插 orders + 任务置 in_progress，**带状态查重防重复接取**）→ 接取人在「我的任务」点
+**提交交付**（RPC `submit_order`：accepted → submitted，可**上传本地交付文件**，路径 deliverables/，
+URL 存 orders.deliverable_url）→ 发布者**验收通过/驳回**（RPC `review_order`：submitted → completed +
+服务关闭，或驳回回 accepted 供重新提交）→ 登录双模式：密码（默认）/验证码。
+**接取后到验收结束前任务不可删除**（前端按钮禁用 + deleteTask 查活跃订单拦截）。
+2026-12-06 两轮迭代：交付验收流程 + 上传/禁删/防重接取。
 
 ## 认证（手机号体系，邮箱已废弃）
 邮箱体系废弃原因：supabase.co 国内不可达。手机号体系：
@@ -26,15 +29,17 @@ submitted → completed + 服务关闭，或驳回回 accepted 供重新提交�
   以后写 SECURITY DEFINER 函数一律传 actor_id，别用 auth.uid()。
 
 ## 数据库结构
-- profiles（id uuid 主键,nickname,role）；services（任务：status active/in_progress/closed）
-- orders（接取记录：status pending/accepted/**submitted**/completed/cancelled）；phone_users；sms_codes
+- profiles（id uuid 主键,nickname,role）；services（任务：status active/in_progress/closed，image_url）
+- orders（接取记录：status pending/accepted/**submitted**/completed/cancelled，**deliverable_url**）；phone_users；sms_codes
+- Storage bucket `uploads`（public，SQL 建：insert into storage.buckets…；storage.objects RLS insert/select 均 true）
 - 函数：accept_task / complete_task / submit_order(p_order_id, p_actor_id) /
   review_order(p_order_id, p_actor_id, p_approved) / phone_auth / is_email_confirmed
 - RLS：services、orders、profiles 的读/写策略均已放宽为 using(true)（手机号用户无 auth 会话，
   数据隔离由业务层保证——大厅只看别人的任务、我的任务按 profile_id 过滤）。
   ⚠️ 2026-12-06 教训：凡是 `auth.uid()` 的 RLS 策略对手机号用户都等于拒绝（auth.uid() 恒 NULL），
   profiles 的 insert/update 曾因此拦住发布兜底补建，报「new row violates row-level security
-  policy for table "profiles"」。已全部放宽；以后加策略别用 auth.uid()。
+  policy for table "profiles"」；orders 的 update 也曾拦交付文件 URL 写入（PATCH 204 但 0 行生效，
+  无报错——**RLS 拦截可能不报错只静默失效**）。已全部放宽；以后加策略别用 auth.uid()。
 
 ## 凭据（新会话需要用户重新提供）
 - GitHub Token：用户自己生成（Settings → Developer settings → Tokens，只勾 repo）
@@ -58,5 +63,7 @@ SQL 迁移：POST https://api.supabase.com/v1/projects/zwkhferqubmohdzqqvzz/data
 - 本机无 curl/wget，下载用 python urllib；外网慢，git push 常 TLS 中断需重试
 - playwright 在 /tmp/pwtest（chromium 已装）；域名 anycast 偶发不通，脚本要带 goto 重试
 - 测试数据用完即清：删 services/orders/profiles 级联 + phone_users + auth.users（按手机号 like 过滤）。
-  2026-12-06 已全量清理；auth.users 现仅剩无 profile 的历史孤儿行（无数据影响）
+  ⚠️ 2026-12-06 起数据库里有**用户自己的测试任务**（标题「1」「2」「3」「4」），清理时按标题排除，别误删
+- ⚠️ supabase.co 从国内访问很慢：Storage 上传一次约 30-40 秒，测试脚本要等够（waitNewToast 模式），
+  短等待会误判「没生效」；toast 可能残留上一步文案，以数据库查询为准
 - 验证码演示模式：阿里云凭据未配。真实短信需用户开通阿里云短信（AccessKey+签名+模板）
