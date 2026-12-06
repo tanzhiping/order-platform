@@ -354,12 +354,12 @@ function viewAuth(mode) {
   const toggleLink = $("#toggle-mode");
 
   function applyMode() {
-    if (pwdMode) {
+    if (isReg || pwdMode) {
       pwdInput.classList.remove("hidden");
-      if (codeLabel) codeLabel.classList.add("hidden");
+      if (codeLabel) codeLabel.classList.remove("hidden");
     } else {
       pwdInput.classList.add("hidden");
-      if (codeLabel) codeLabel.classList.remove("hidden");
+      if (codeLabel) codeLabel.classList.add("hidden");
     }
   }
   applyMode();
