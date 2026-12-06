@@ -357,14 +357,17 @@ function viewAuth(mode) {
     if (isReg) {
       // 注册：验证码和密码都显示
       pwdInput.classList.remove("hidden");
+      pwdInput.setAttribute("required", "");
       if (codeLabel) codeLabel.classList.remove("hidden");
     } else if (pwdMode) {
       // 密码登录：只显示密码
       pwdInput.classList.remove("hidden");
+      pwdInput.setAttribute("required", "");
       if (codeLabel) codeLabel.classList.add("hidden");
     } else {
-      // 验证码登录：只显示验证码
+      // 验证码登录：只显示验证码（移除 required 避免隐藏必填框拦提交）
       pwdInput.classList.add("hidden");
+      pwdInput.removeAttribute("required");
       if (codeLabel) codeLabel.classList.remove("hidden");
     }
   }
