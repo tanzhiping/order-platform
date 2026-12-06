@@ -354,12 +354,18 @@ function viewAuth(mode) {
   const toggleLink = $("#toggle-mode");
 
   function applyMode() {
-    if (isReg || pwdMode) {
+    if (isReg) {
+      // 注册：验证码和密码都显示
       pwdInput.classList.remove("hidden");
       if (codeLabel) codeLabel.classList.remove("hidden");
-    } else {
-      pwdInput.classList.add("hidden");
+    } else if (pwdMode) {
+      // 密码登录：只显示密码
+      pwdInput.classList.remove("hidden");
       if (codeLabel) codeLabel.classList.add("hidden");
+    } else {
+      // 验证码登录：只显示验证码
+      pwdInput.classList.add("hidden");
+      if (codeLabel) codeLabel.classList.remove("hidden");
     }
   }
   applyMode();
