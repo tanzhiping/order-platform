@@ -21,13 +21,36 @@ function toast(msg) {
 /* ---------- 全局状态 ---------- */
 const state = { user: null, profile: null };
 
+function showVerifyPanel(email) {
+  const view = $("#view");
+  view.innerHTML = `
+    <div class="auth-card">
+      <h1>验证邮件已发送</h1>
+      <p class="muted">我们给 <b>${esc(email)}</b> 发了一封验证邮件，
+        点击邮件里的链接完成验证，然后回来登录。</p>
+      <p class="switch"><a href="#/login">去登录</a></p>
+    </div>`;
+}
+
 async function loadUser() {
   const { data: { session } } = await Auth.getSession();
   if (session?.user) {
-    try {
-      state.user = session.user;
-      state.profile = await DB.getProfile(session.user.id);
-    } catch { /* 档案未建好，忽略 */ }
+    state.user = session.user;
+    // 邮箱验证强制：未验证的会话直接踢出
+    const confirmed = await DB.checkEmailConfirmed(session.user.email).catch(() => true);
+    if (confirmed) {
+      try {
+        state.profile = await DB.getProfile(session.user.id);
+      } catch { /* 档案未建好，忽略 */ }
+    } else {
+      await Auth.signOut();
+      state.user = null; state.profile = null;
+      renderNav();
+      if (location.hash === "/" || location.hash === "") {
+        showVerifyPanel(session.user.email);
+      }
+      return;
+    }
   }
   renderNav();
 }
@@ -372,6 +395,13 @@ function viewAuth(mode) {
           throw new Error(msg || "邮箱或密码错误");
         }
         toast("登录成功");
+        // 邮箱验证强制：未验证的登录直接踢回验证面板
+        const confirmed = await DB.checkEmailConfirmed(email);
+        if (!confirmed) {
+          await Auth.signOut();
+          showVerifyPanel(email);
+          return;
+        }
       }
       await loadUser();
       location.hash = "#/";
