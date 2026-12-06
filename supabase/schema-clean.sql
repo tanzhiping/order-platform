@@ -102,18 +102,21 @@ create or replace function public.review_order(p_order_id uuid, p_actor_id uuid,
 returns void as $$
 declare affected int;
 begin
-  update orders set status = 'completed'
-   where id = p_order_id and provider_id = p_actor_id and status = 'submitted';
-  get diagnostics affected = row_count;
-  if affected > 0 then
+  if p_approved then
+    update orders set status = 'completed'
+     where id = p_order_id and provider_id = p_actor_id and status = 'submitted';
+    get diagnostics affected = row_count;
+    if affected = 0 then
+      raise exception '无法验收通过：只有发布者可以处理待验收订单';
+    end if;
     update services set status = 'closed'
      where id = (select service_id from orders where id = p_order_id) and status = 'in_progress';
-    return;
-  end if;
-  update orders set status = 'accepted'
-   where id = p_order_id and provider_id = p_actor_id and status = 'submitted';
-  get diagnostics affected = row_count;
-  if affected = 0 then
-    raise exception '无法验收：只有发布者可以处理待验收订单';
+  else
+    update orders set status = 'accepted'
+     where id = p_order_id and provider_id = p_actor_id and status = 'submitted';
+    get diagnostics affected = row_count;
+    if affected = 0 then
+      raise exception '无法驳回：只有发布者可以处理待验收订单';
+    end if;
   end if;
 end; $$ language plpgsql security definer set search_path = public;
