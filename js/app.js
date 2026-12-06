@@ -333,20 +333,13 @@ async function viewMine() {
         <div class="svc-ops">
           ${a.status === "accepted"
             ? `<button class="primary small" data-submit="${a.id}">提交交付</button>`
-            : a.status === "submitted"
-              ? `<button data-resubmit="${a.id}">重新提交</button>`
-              : ""}
+            : ""}
         </div>
       </div>`).join("")
     : `<p class="empty">还没有接取的任务，<a href="#/">去大厅看看</a></p>`;
   accList.querySelectorAll("[data-submit]").forEach((b) => b.onclick = async () => {
     await DB.submitOrder(b.dataset.submit, state.user.id);
     toast("已提交交付，等待发布方验收");
-    viewMine();
-  });
-  accList.querySelectorAll("[data-resubmit]").forEach((b) => b.onclick = async () => {
-    await DB.submitOrder(b.dataset.resubmit, state.user.id);
-    toast("已重新提交交付");
     viewMine();
   });
 }
