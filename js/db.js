@@ -69,6 +69,11 @@ const DB = (() => {
       list[i] = { ...list[i], ...patch }; write("services", list);
     }
     async function deleteTask(id) {
+      // 任务被接取后（进行中/待验收）禁止删除
+      if (accs().some((o) => o.service_id === id
+          && (o.status === "accepted" || o.status === "submitted"))) {
+        throw new Error("任务已被接取，验收结束前不可删除");
+      }
       write("services", tasks().filter((t) => t.id !== id));
       write("orders", accs().filter((o) => o.service_id !== id));
     }
@@ -223,6 +228,14 @@ const DB = (() => {
       if (error) throw new Error(error.message);
     }
     async function deleteTask(id) {
+      // 任务被接取后（进行中/待验收）禁止删除
+      const { data: active } = await client
+        .from("orders")
+        .select("id")
+        .eq("service_id", id)
+        .in("status", ["accepted", "submitted"])
+        .limit(1);
+      if (active && active.length) throw new Error("任务已被接取，验收结束前不可删除");
       const { error } = await client.from("services").delete().eq("id", id);
       if (error) throw new Error(error.message);
     }

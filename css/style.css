@@ -146,6 +146,7 @@ button.danger { color: var(--danger); }
 .muted { color: var(--muted); font-size: 13px; margin: 4px 0; }
 
 .hidden { display: none !important; }
+button:disabled { opacity: .45; cursor: not-allowed; }
 .code-row { display: flex; gap: 8px; }
 .code-row input { flex: 1; }
 .code-row button {

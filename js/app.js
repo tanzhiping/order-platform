@@ -282,7 +282,9 @@ async function viewMine() {
             ? `<button class="primary small" data-approve="${o.id}">验收通过</button>
                <button data-reject="${o.id}">驳回</button>`
             : ""}
-          <button data-del="${t.id}" class="danger">删除</button>
+          ${o
+            ? `<button disabled title="任务已被接取，验收结束前不可删除">删除</button>`
+            : `<button data-del="${t.id}" class="danger">删除</button>`}
         </div>
       </div>`; }).join("")
     : `<p class="empty">还没有发布过任务，<a href="#/publish">去发布</a></p>`;
