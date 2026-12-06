@@ -12,6 +12,8 @@ RPC `accept_task`：插 orders + 任务置 in_progress）→ 接取人在「我�
 （RPC `submit_order`：accepted → submitted）→ 发布者**验收通过/驳回**（RPC `review_order`：
 submitted → completed + 服务关闭，或驳回回 accepted 供重新提交）→ 登录双模式：密码（默认）/验证码。
 2026-12-06 新增交付验收环节，修复任务详情页 isMine 误用 publisher_id 的线上 bug。
+**任务被接取后（进行中/待验收）禁止删除**：前端按钮禁用 + deleteTask 查活跃订单拦截（mock/真实双模式，
+仅前端拦截不够，后端也拦——直接调 DB.deleteTask 会被拒）。
 
 ## 认证（手机号体系，邮箱已废弃）
 邮箱体系废弃原因：supabase.co 国内不可达。手机号体系：
@@ -68,3 +70,5 @@ accept_task 恢复原版、orders update 策略恢复为 provider-only、deliver
 uploads Storage bucket 删不掉（API 限制），空 bucket 留着无害，前端不再引用。
 教训保留：RLS 拦截可能静默失效（PATCH 204 但 0 行生效）；测试时注意 ensureUser 登录顺序
 （后登录的用户会成为后续操作的 session 主体）。
+注：回退后用户又单独要求加回「接取后禁删」，已重新实现（见核心流程一节）；
+accept_task 防重未加回。
