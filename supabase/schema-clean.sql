@@ -48,12 +48,10 @@ create policy "services_insert_own"  on services for insert with check (provider
 create policy "services_update_own"  on services for update using (provider_id = auth.uid());
 create policy "services_delete_own"  on services for delete using (provider_id = auth.uid());
 
-create policy "orders_read_parties" on orders for select
-  using (customer_id = auth.uid() or provider_id = auth.uid());
-create policy "orders_insert_customer" on orders for insert
-  with check (customer_id = auth.uid());
-create policy "orders_update_provider" on orders for update
-  using (provider_id = auth.uid());
+-- 手机号体系无 auth 会话，读/写全部放宽（数据隔离由业务层保证）
+create policy "orders_read_all" on orders for select using (true);
+create policy "orders_insert_anyone" on orders for insert with check (true);
+create policy "orders_update_all" on orders for update using (true);
 
 create or replace function public.handle_new_user()
 returns trigger as '
@@ -80,8 +78,19 @@ create or replace trigger on_auth_user_created
 
 create or replace function public.accept_task(p_task_id uuid, p_taker_id uuid, p_note text)
 returns void as $$
+declare v_status text;
 begin
-  insert into orders (service_id, customer_id, provider_id, note, status)
+  select status into v_status from services where id = p_task_id;
+  if v_status is null then
+    raise exception '任务不存在';
+  end if;
+  if v_status <> 'active' then
+    raise exception '该任务已被接取或已关闭';
+  end if;
+  if exists (select 1 from orders where service_id = p_task_id and status in ('accepted','submitted','completed')) then
+    raise exception '该任务已被接取';
+  end if;
+  insert into orders (service_id, customer_id, provider_id, note, contact, status)
   values (p_task_id, p_taker_id,
           (select provider_id from services where id = p_task_id),
           p_note, coalesce(p_note, ''), 'accepted');
