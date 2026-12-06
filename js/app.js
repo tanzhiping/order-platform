@@ -342,11 +342,27 @@ function viewAuth(mode) {
         });
         if (res.data?.error || !res.data?.user)
           throw new Error(res.data?.error?.message || "注册失败");
-        toast("注册成功");
+        // 邮箱验证模式：注册后不自动登录，提示去邮箱点确认链接
+        const card = document.querySelector(".auth-card");
+        if (card) {
+          card.innerHTML = `
+            <h1>验证邮件已发送</h1>
+            <p class="muted">我们给 <b>${esc(email)}</b> 发了一封验证邮件，
+              点击邮件里的链接完成验证，然后回来登录。</p>
+            <p class="switch"><a href="#/login">去登录</a></p>`;
+        }
+        toast("注册成功，请查收邮件");
+        return;
       } else {
         res = await Auth.signInWithPassword({ email, password });
-        if (res.data?.error || !res.data?.user)
-          throw new Error(res.data?.error?.message || "邮箱或密码错误");
+        if (res.data?.error || !res.data?.user) {
+          const msg = res.data?.error?.message || "";
+          if (/confirm|verify|3007|not been confirmed/i.test(msg)) {
+            toast("邮箱还没验证，请先到邮箱点击确认链接");
+            return;
+          }
+          throw new Error(msg || "邮箱或密码错误");
+        }
         toast("登录成功");
       }
       await loadUser();
