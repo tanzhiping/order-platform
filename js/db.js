@@ -86,8 +86,11 @@ const DB = (() => {
       if (accs().some((o) => o.service_id === body.task_id && o.status !== "cancelled")) {
         throw new Error("该任务已被接取");
       }
-      const a = { id: uid(), status: "accepted",
-        created_at: new Date().toISOString(), ...body };
+      const a = { ...body, id: uid(), status: "accepted",
+        created_at: new Date().toISOString(),
+        service_id: body.task_id,
+        customer_id: body.taker_id,
+        provider_id: body.publisher_id };
       const list = accs(); list.push(a); write("orders", list);
       // 任务进入进行中
       await updateTask(body.task_id, { status: "in_progress" });
@@ -104,6 +107,45 @@ const DB = (() => {
         if (t) await updateTask(t.service_id, { status: "closed" });
       }
     }
+    async function submitOrder(id) {
+      const list = accs();
+      const i = list.findIndex((x) => x.id === id);
+      if (i < 0) throw new Error("接取记录不存在");
+      if (list[i].status !== "accepted") throw new Error("当前状态不可提交交付");
+      list[i].status = "submitted"; write("orders", list);
+    }
+    async function reviewOrder(id, approved) {
+      const list = accs();
+      const i = list.findIndex((x) => x.id === id);
+      if (i < 0) throw new Error("接取记录不存在");
+      if (list[i].status !== "submitted") throw new Error("该订单不在待验收状态");
+      if (approved) {
+        list[i].status = "completed"; write("orders", list);
+        const t = accs().find((x) => x.id === id);
+        if (t) await updateTask(t.service_id, { status: "closed" });
+      } else {
+        list[i].status = "accepted"; write("orders", list);
+      }
+    }
+    // 发布者视角：等我验收的订单（进行中 / 待验收）
+    async function pendingOrders(uid) {
+      return accs()
+        .filter((o) => o.provider_id === uid && (o.status === "accepted" || o.status === "submitted"))
+        .map((o) => {
+          const t = tasks().find((x) => x.id === o.service_id);
+          return { ...o, task: t ? { title: t.title, price: t.price } : null,
+                   taker: read("profiles").find((x) => x.id === o.customer_id)?.nickname || "用户" };
+        })
+        .sort((a, b) => b.created_at.localeCompare(a.created_at));
+    }
+    async function getOrderForTask(taskId) {
+      const o = accs().find((x) => x.service_id === taskId
+        && (x.status === "accepted" || x.status === "submitted"));
+      if (!o) return null;
+      const t = tasks().find((x) => x.id === taskId);
+      const taker = read("profiles").find((x) => x.id === o.customer_id)?.nickname || "用户";
+      return { ...o, task: t ? { title: t.title } : null, taker };
+    }
     async function myAcceptedTasks(uid) {
       return accs()
         .filter((o) => o.customer_id === uid)
@@ -119,7 +161,8 @@ const DB = (() => {
     return {
       getProfile, updateProfile,
       listTasks, getTask, createTask, updateTask, deleteTask, myPublishedTasks,
-      acceptTask, setAcceptanceStatus, myAcceptedTasks,
+      acceptTask, setAcceptanceStatus, submitOrder, reviewOrder,
+      myAcceptedTasks, pendingOrders, getOrderForTask,
       checkEmailConfirmed,
     };
   }
@@ -206,6 +249,35 @@ const DB = (() => {
       }
       if (error) throw new Error(error.message);
     }
+    async function submitOrder(id) {
+      const { error } = await client.rpc("submit_order", { p_order_id: id });
+      if (error) throw new Error(error.message);
+    }
+    async function reviewOrder(id, approved) {
+      const { error } = await client.rpc("review_order", { p_order_id: id, p_approved: approved });
+      if (error) throw new Error(error.message);
+    }
+    // 发布者视角：等我验收的订单（进行中 / 待验收）
+    async function pendingOrders(uid) {
+      const { data, error } = await client
+        .from("orders")
+        .select("*, task:services(title, price), taker:profiles!customer_id(nickname)")
+        .eq("provider_id", uid)
+        .in("status", ["accepted", "submitted"])
+        .order("created_at", { ascending: false });
+      if (error) throw new Error(error.message);
+      return data || [];
+    }
+    async function getOrderForTask(taskId) {
+      const { data, error } = await client
+        .from("orders")
+        .select("*, taker:profiles!customer_id(nickname)")
+        .eq("service_id", taskId)
+        .in("status", ["accepted", "submitted"])
+        .limit(1);
+      if (error) throw new Error(error.message);
+      return data?.[0] || null;
+    }
     async function myAcceptedTasks(uid) {
       const { data, error } = await client
         .from("orders")
@@ -223,7 +295,8 @@ const DB = (() => {
     return {
       getProfile, updateProfile,
       listTasks, getTask, createTask, updateTask, deleteTask, myPublishedTasks,
-      acceptTask, setAcceptanceStatus, myAcceptedTasks,
+      acceptTask, setAcceptanceStatus, submitOrder, reviewOrder,
+      myAcceptedTasks, pendingOrders, getOrderForTask,
       checkEmailConfirmed,
     };
   }

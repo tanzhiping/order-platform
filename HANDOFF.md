@@ -2,36 +2,36 @@
 
 ## 已上线
 - 站点：https://www.yingbangbang.cn（HTTPS 强制已开）
-- 代码仓库：GitHub `tanzhiping/order-platform`（Pages 服务 gh-pages 分支；main 是源码副本）
-- 本地工作目录：`/root/workspace/order-platform`（git 分支 master）
-- 数据库：Supabase 项目 `order-platform`（ref: `zwkhferqubmohdzqqvzz`，首尔节点，免费档）
-  - anon key / service_role key / PAT 在本对话历史里；PAT 也可在 Supabase → Account settings → Access Tokens 找到
+- 仓库：GitHub `tanzhiping/order-platform`（Pages 服务 gh-pages 分支；main 是源码副本）
+- 本地：`/root/workspace/order-platform`（git 分支 master）
+- Supabase 项目 `order-platform`（ref: `zwkhferqubmohdzqqvzz`，首尔节点，免费档）
 
-## 业务流程（已完成）
-发布任务（任意登录用户）→ 任务大厅只显示**他人**的待接任务（搜索+分类）→ 接取（填备注，
-走 RPC `accept_task`：插 orders + 服务置 in_progress）→ 「我的任务」分我发布的/我接取的 →
-接取者可标记完成（RPC `complete_task`）。RLS：orders 买卖双方各见自己；services 全读、
-本人写。
+## 核心流程（已完成）
+手机号注册（验证码+密码）→ 发布任务 → 大厅只显示**他人**待接任务（搜索+分类）→ 接取（填备注，
+RPC `accept_task`：插 orders + 任务置 in_progress）→ 「我的任务」分我发布的/我接取的 → 标记完成。
+登录双模式：密码登录（默认）/ 验证码登录（切换）。
 
-## 注册/登录（已改为手机号）
-**邮箱注册登录已废弃**（supabase.co 国内不可达）。现为手机号 + 短信验证码：
-- `phone_users` 表（phone → profile_id）；`sms_codes` 表（验证码，RLS 已关，函数内部校验）
-- `phone_auth` RPC（SECURITY DEFINER）：验证码校验 → register/login 两分支，手机号用户档案用
-  gen_random_uuid() 生成（profiles 的 auth.users 外键已删除，手机/邮箱用户共存）
-- Edge Function `sms-send`：演示模式（码回传页面）/ 阿里云短信（配 ALIYUN_* Secrets 后真实发送）
-- 前端：手机号+验证码界面，60 秒倒计时；session 存 localStorage（phone_session）
-- 注意：profiles_id_fkey 已删，测试清理 profiles 时要排除真实用户（auth.users 回填法）
+## 认证（手机号体系，邮箱已废弃）
+邮箱体系废弃原因：supabase.co 国内不可达。手机号体系：
+- `phone_users`（phone → profile_id, password）；`sms_codes`（验证码，RLS 已关，函数内部校验）
+- `phone_auth` RPC（SECURITY DEFINER，5 参数版：register/login_code/login_password）
+- Edge Function `sms-send`：演示模式（码回传页面）/阿里云（配 ALIYUN_* Secrets 后真实发送）
+- 前端：手机号+验证码/密码界面，session 存 localStorage（phone_session）
+- profiles 的 auth.users 外键已删除；手机用户 profile 用 gen_random_uuid()
 
-## 已移除（勿重建）
-支付相关全部移除（用户明确要求）：无支付页、无 Edge Function、orders 无 payment_status 列。
-人工收款模式。
+## 数据库结构
+- profiles（id uuid 主键,nickname,role）；services（任务：status active/in_progress/closed）
+- orders（接取记录）；phone_users；sms_codes
+- 函数：accept_task / complete_task / phone_auth / is_email_confirmed
+- RLS：services 和 orders 的读/写策略已放宽为 using(true)（手机号用户无 auth 会话，
+  数据隔离由业务层保证——大厅只看别人的任务、我的任务按 profile_id 过滤）
 
-## 关键文件
-- `js/app.js` 路由+视图；`js/db.js` 数据层（mock/真实双实现）；`js/auth.js` 认证封装；
-  `js/config.js` Supabase 连接（mock:false 真实模式）；`js/supabase.min.js` 自托管（jsdelivr
-  国内会挂，别换回 CDN）；`supabase/schema-clean.sql` 建表存档；`supabase/functions/` 已空。
+## 凭据（新会话需要用户重新提供）
+- GitHub Token：用户自己生成（Settings → Developer settings → Tokens，只勾 repo）
+- Supabase PAT：supabase.com/dashboard/account/tokens 生成（Full access）
+- anon key / service_role key：见本对话历史或 Supabase Dashboard → Settings → API
 
-## 部署流程（改完代码后）
+## 部署流程
 ```bash
 cd /root/workspace/order-platform
 git add -A && git commit -m "..."
@@ -40,10 +40,12 @@ git push origin master:gh-pages   # 网络不稳，失败重试几次
 git remote set-url origin https://github.com/tanzhiping/order-platform.git
 # 等 1-2 分钟 Pages 重建，浏览器验证
 ```
-GitHub Token 在本对话历史（ghp_0zR2...，用完建议轮换）。
+Edge Function 部署：`SUPABASE_ACCESS_TOKEN=<PAT> npx supabase functions deploy <name> --project-ref zwkhferqubmohdzqqvzz --no-verify-jwt --yes`
+SQL 迁移：POST https://api.supabase.com/v1/projects/zwkhferqubmohdzqqvzz/database/query
+（一次一条语句；`$$` 函数体别用 split(";") 拆）
 
 ## 环境备忘
 - 本机无 curl/wget，下载用 python urllib；外网慢，git push 常 TLS 中断需重试
-- 验证用 playwright 在 /tmp/pwtest（chromium 已装）；域名 anycast 偶发不通，脚本要带 goto 重试
-- Supabase SQL API 一次只跑一条语句；`$$` 函数体里的分号别用 split(";") 拆
-- 用户手机浏览器实测优先；测试数据用完即清（delete from profiles 级联清空）
+- playwright 在 /tmp/pwtest（chromium 已装）；域名 anycast 偶发不通，脚本要带 goto 重试
+- 测试数据用完即清；清理 profiles 时排除真实用户（auth.users 回填法）
+- 验证码演示模式：阿里云凭据未配。真实短信需用户开通阿里云短信（AccessKey+签名+模板）

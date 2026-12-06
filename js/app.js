@@ -145,8 +145,13 @@ async function viewTask(id) {
   const img = t.image_url
     ? `<img src="${esc(t.image_url)}" class="big-img" alt="">`
     : "";
-  const isMine = state.user && t.publisher_id === state.user.id;
+  const isMine = state.user && t.provider_id === state.user.id;
   const canAccept = state.user && !isMine && t.status === "active";
+  const order = await DB.getOrderForTask(id).catch(() => null);
+  const takerLine = order
+    ? `<p class="muted">接取人：${esc(order.taker?.nickname || "用户")} · ${
+        order.status === "submitted" ? "已提交交付，等待发布方验收" : "开工中"}</p>`
+    : "";
 
   view.innerHTML = `
     ${img}
@@ -158,6 +163,7 @@ async function viewTask(id) {
         <span>发布者：${esc(t.publisher?.nickname || "匿名")}</span>
         <span class="tag">${t.status === "active" ? "待接取" : t.status === "closed" ? "已关闭" : "进行中"}</span>
       </div>
+      ${takerLine}
       <p class="desc-full">${esc(t.description)}</p>
 
       ${canAccept
@@ -183,7 +189,7 @@ async function viewTask(id) {
         await DB.acceptTask({
           task_id: t.id,
           taker_id: state.user.id,
-          publisher_id: t.publisher_id,
+          publisher_id: t.provider_id,
           note: new FormData(form).get("note") || null,
         });
         toast("接取成功，去「我的任务」开工");
@@ -237,10 +243,13 @@ async function viewMine() {
   const view = $("#view");
   if (!(await requireLogin())) return;
 
-  const [published, accepted] = await Promise.all([
+  const [published, accepted, pending] = await Promise.all([
     DB.myPublishedTasks(state.user.id).catch(() => []),
     DB.myAcceptedTasks(state.user.id).catch(() => []),
+    DB.pendingOrders(state.user.id).catch(() => []),
   ]);
+  // service_id → 接取记录（发布者侧）
+  const orderByService = Object.fromEntries(pending.map((o) => [o.service_id, o]));
 
   view.innerHTML = `
     <h1>我的任务</h1>
@@ -249,23 +258,33 @@ async function viewMine() {
     <h2 class="section-title">我接取的（${accepted.length}）</h2>
     <div id="acc-list" class="ord-list"></div>`;
 
+  const STATUS_TAG = { active: "待接取", in_progress: "进行中", closed: "已关闭" };
+  const ORD_TAG = { accepted: "进行中", submitted: "待验收", completed: "已完成" };
+
   const pubList = $("#pub-list");
   pubList.innerHTML = published.length
-    ? published.map((t) => `
+    ? published.map((t) => {
+        const o = orderByService[t.id];
+        return `
       <div class="ord-item">
         <div>
           <b>${esc(t.title)}</b>
-          <span class="tag ${t.status === "active" ? "" : "off"}">${
-            t.status === "active" ? "待接取" : t.status === "closed" ? "已关闭" : "进行中"}</span>
+          <span class="tag ${t.status === "active" ? "" : "off"}">${STATUS_TAG[t.status] || t.status}</span>
           <p class="muted">${money(t.price)} · ${esc(t.category)}</p>
+          ${o ? `<p class="muted">接取人：${esc(o.taker?.nickname || "用户")} ·
+            ${o.status === "submitted" ? "已提交交付，待你验收" : "开工中"}</p>` : ""}
         </div>
         <div class="svc-ops">
-          ${t.status === "active"
+          ${t.status === "active" || t.status === "in_progress"
             ? `<button data-close="${t.id}">关闭</button>`
             : `<button data-reopen="${t.id}">重新开放</button>`}
+          ${o && o.status === "submitted"
+            ? `<button class="primary small" data-approve="${o.id}">验收通过</button>
+               <button data-reject="${o.id}">驳回</button>`
+            : ""}
           <button data-del="${t.id}" class="danger">删除</button>
         </div>
-      </div>`).join("")
+      </div>`; }).join("")
     : `<p class="empty">还没有发布过任务，<a href="#/publish">去发布</a></p>`;
   pubList.querySelectorAll("[data-close]").forEach((b) => b.onclick = async () => {
     await DB.updateTask(b.dataset.close, { status: "closed" });
@@ -275,6 +294,17 @@ async function viewMine() {
   pubList.querySelectorAll("[data-reopen]").forEach((b) => b.onclick = async () => {
     await DB.updateTask(b.dataset.reopen, { status: "active" });
     toast("已重新开放");
+    viewMine();
+  });
+  pubList.querySelectorAll("[data-approve]").forEach((b) => b.onclick = async () => {
+    await DB.reviewOrder(b.dataset.approve, true);
+    toast("验收通过，订单已完成");
+    viewMine();
+  });
+  pubList.querySelectorAll("[data-reject]").forEach((b) => b.onclick = async () => {
+    if (!confirm("驳回交付？订单回到进行中，接取人可以重新提交")) return;
+    await DB.reviewOrder(b.dataset.reject, false);
+    toast("已驳回");
     viewMine();
   });
   pubList.querySelectorAll("[data-del]").forEach((b) => b.onclick = async () => {
@@ -291,21 +321,30 @@ async function viewMine() {
         <div>
           <b>${esc(a.task?.title || "任务已删除")}</b>
           <span class="tag ${a.status === "completed" ? "off" : ""}">${
-            { pending: "待开工", accepted: "进行中", completed: "已完成" }[a.status] || a.status}</span>
+            ORD_TAG[a.status] || a.status}</span>
           <p class="muted">悬赏 ${money(a.task?.price || 0)} · 接取于 ${
             new Date(a.created_at).toLocaleString("zh-CN")}</p>
+          ${a.status === "submitted"
+            ? `<p class="muted">已提交交付，等待发布方验收</p>` : ""}
           ${a.note ? `<p class="muted">备注：${esc(a.note)}</p>` : ""}
         </div>
         <div class="svc-ops">
-          ${a.status !== "completed"
-            ? `<button class="primary small" data-done="${a.id}">标记完成</button>`
-            : ""}
+          ${a.status === "accepted"
+            ? `<button class="primary small" data-submit="${a.id}">提交交付</button>`
+            : a.status === "submitted"
+              ? `<button data-resubmit="${a.id}">重新提交</button>`
+              : ""}
         </div>
       </div>`).join("")
     : `<p class="empty">还没有接取的任务，<a href="#/">去大厅看看</a></p>`;
-  accList.querySelectorAll("[data-done]").forEach((b) => b.onclick = async () => {
-    await DB.setAcceptanceStatus(b.dataset.done, "completed");
-    toast("已标记完成");
+  accList.querySelectorAll("[data-submit]").forEach((b) => b.onclick = async () => {
+    await DB.submitOrder(b.dataset.submit);
+    toast("已提交交付，等待发布方验收");
+    viewMine();
+  });
+  accList.querySelectorAll("[data-resubmit]").forEach((b) => b.onclick = async () => {
+    await DB.submitOrder(b.dataset.resubmit);
+    toast("已重新提交交付");
     viewMine();
   });
 }
