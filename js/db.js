@@ -86,7 +86,8 @@ const DB = (() => {
       if (accs().some((o) => o.service_id === body.task_id && o.status !== "cancelled")) {
         throw new Error("该任务已被接取");
       }
-      const a = { id: uid(), status: "accepted", created_at: new Date().toISOString(), ...body };
+      const a = { id: uid(), status: "accepted", payment_status: "unpaid",
+        created_at: new Date().toISOString(), ...body };
       const list = accs(); list.push(a); write("orders", list);
       // 任务进入进行中
       await updateTask(body.task_id, { status: "in_progress" });
@@ -114,12 +115,16 @@ const DB = (() => {
     }
     // mock 模式不做真实邮箱验证
     async function checkEmailConfirmed() { return true; }
+    async function getOrderPayment(orderId) {
+      const a = accs().find((o) => o.id === orderId);
+      return { payment_status: a?.payment_status || "unpaid" };
+    }
 
     return {
       getProfile, updateProfile,
       listTasks, getTask, createTask, updateTask, deleteTask, myPublishedTasks,
       acceptTask, setAcceptanceStatus, myAcceptedTasks,
-      checkEmailConfirmed,
+      checkEmailConfirmed, getOrderPayment,
     };
   }
 
@@ -219,11 +224,17 @@ const DB = (() => {
       if (error) return true; // 查不到就放行，避免误拦
       return !!data;
     }
+    async function getOrderPayment(orderId) {
+      const { data, error } = await client
+        .from("orders").select("payment_status").eq("id", orderId).single();
+      if (error) throw new Error(error.message);
+      return data;
+    }
     return {
       getProfile, updateProfile,
       listTasks, getTask, createTask, updateTask, deleteTask, myPublishedTasks,
       acceptTask, setAcceptanceStatus, myAcceptedTasks,
-      checkEmailConfirmed,
+      checkEmailConfirmed, getOrderPayment,
     };
   }
 

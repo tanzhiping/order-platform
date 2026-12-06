@@ -202,17 +202,71 @@ async function viewTask(id) {
     form.onsubmit = async (e) => {
       e.preventDefault();
       try {
-        await DB.acceptTask({
+        const a = await DB.acceptTask({
           task_id: t.id,
           taker_id: state.user.id,
           publisher_id: t.publisher_id,
           note: new FormData(form).get("note") || null,
         });
-        toast("接取成功，去「我的任务」开工");
-        location.hash = "#/mine";
+        toast("接取成功，请完成支付");
+        // 进入支付流程
+        location.hash = "#/pay/" + a.id;
       } catch (err) { toast("接取失败：" + err.message); }
     };
   }
+}
+
+/* ---------- 视图：支付（微信扫码） ---------- */
+async function viewPay(orderId) {
+  const view = $("#view");
+  if (!state.user) { location.hash = "#/login"; return; }
+
+  view.innerHTML = `
+    <div class="auth-card">
+      <h1>支付悬赏</h1>
+      <p class="muted">请使用微信扫码完成支付，付款后自动确认。</p>
+      <div id="pay-amount" class="price big" style="text-align:center;margin:12px 0"></div>
+      <div id="qr-box" class="qr-box"><p class="loading">生成支付二维码…</p></div>
+      <p id="pay-status" class="muted" style="text-align:center"></p>
+      <p class="switch"><a href="#/mine">稍后再付</a></p>
+    </div>`;
+
+  let codeUrl = "";
+  try {
+    const res = await fetch("/functions/v1/wechat-pay", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ order_id: orderId }),
+    });
+    const data = await res.json();
+    $("#pay-amount").textContent = money(data.amount ?? 0);
+    if (data.mode === "native" && data.code_url && !data.code_url.includes("NOT_CONFIGURED")) {
+      codeUrl = data.code_url;
+      $("#qr-box").innerHTML =
+        `<img src="https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(codeUrl)}" alt="支付二维码">`;
+      $("#pay-status").textContent = "等待支付…";
+    } else {
+      $("#qr-box").innerHTML = `<p class="empty">${esc(data.message || "微信支付未配置")}</p>`;
+      $("#pay-status").textContent = "当前为演示模式：支付功能待商户凭据接入";
+    }
+  } catch (e) {
+    $("#qr-box").innerHTML = `<p class="error">支付接口调用失败：${esc(e.message)}</p>`;
+  }
+
+  // 轮询支付状态（每 2 秒，最多 5 分钟）
+  const started = Date.now();
+  const timer = setInterval(async () => {
+    if (Date.now() - started > 300000) { clearInterval(timer); return; }
+    try {
+      const { data, error } = await DB.getOrderPayment(orderId);
+      if (error || !data) return;
+      if (data.payment_status === "paid") {
+        clearInterval(timer);
+        toast("支付成功");
+        location.hash = "#/mine";
+      }
+    } catch { /* 忽略轮询错误 */ }
+  }, 2000);
 }
 
 /* ---------- 视图：发布任务 ---------- */
@@ -314,6 +368,10 @@ async function viewMine() {
           <b>${esc(a.task?.title || "任务已删除")}</b>
           <span class="tag ${a.status === "completed" ? "off" : ""}">${
             { pending: "待开工", accepted: "进行中", completed: "已完成" }[a.status] || a.status}</span>
+          ${a.payment_status === "paid"
+            ? `<span class="tag">已支付</span>`
+            : a.payment_status === "unpaid"
+              ? `<span class="tag off">未支付</span>` : ""}
           <p class="muted">悬赏 ${money(a.task?.price || 0)} · 接取于 ${
             new Date(a.created_at).toLocaleString("zh-CN")}</p>
           ${a.note ? `<p class="muted">备注：${esc(a.note)}</p>` : ""}
@@ -432,6 +490,7 @@ const routes = {
   "/login": () => viewAuth("login"),
   "/register": () => viewAuth("register"),
   "/task": (id) => viewTask(id),
+  "/pay": (id) => viewPay(id),
   "/publish": viewPublish,
   "/mine": viewMine,
   "/profile": viewProfile,
