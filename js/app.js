@@ -425,7 +425,8 @@ function viewAuth(mode) {
         toast("注册成功");
       } else {
           const password = String(fd.get("password") || "");
-          await Auth.login({ phone, password });
+          const code = String(fd.get("code") || "");
+          await Auth.login({ phone, password, code });
           toast("登录成功");
         }
       await loadUser();
