@@ -357,7 +357,15 @@ function viewAuth(mode) {
         res = await Auth.signInWithPassword({ email, password });
         if (res.data?.error || !res.data?.user) {
           const msg = res.data?.error?.message || "";
-          if (/confirm|verify|3007|not been confirmed/i.test(msg)) {
+          const code = res.data?.error?.code || res.data?.error?.status_code || "";
+          // 凭证错误时进一步区分：邮箱未验证 vs 密码错误
+          if (/invalid_credentials|invalid login/i.test(msg + code)) {
+            const confirmed = await DB.checkEmailConfirmed(email);
+            if (!confirmed) {
+              toast("邮箱还没验证，请先到邮箱点击确认链接");
+              return;
+            }
+          } else if (/confirm|verify|3007|not been confirmed/i.test(msg)) {
             toast("邮箱还没验证，请先到邮箱点击确认链接");
             return;
           }

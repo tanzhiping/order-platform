@@ -112,11 +112,14 @@ const DB = (() => {
         })
         .sort((a, b) => b.created_at.localeCompare(a.created_at));
     }
+    // mock 模式不做真实邮箱验证
+    async function checkEmailConfirmed() { return true; }
 
     return {
       getProfile, updateProfile,
       listTasks, getTask, createTask, updateTask, deleteTask, myPublishedTasks,
       acceptTask, setAcceptanceStatus, myAcceptedTasks,
+      checkEmailConfirmed,
     };
   }
 
@@ -211,10 +214,16 @@ const DB = (() => {
       if (error) throw new Error(error.message);
       return data || [];
     }
+    async function checkEmailConfirmed(email) {
+      const { data, error } = await client.rpc("is_email_confirmed", { p_email: email });
+      if (error) return true; // 查不到就放行，避免误拦
+      return !!data;
+    }
     return {
       getProfile, updateProfile,
       listTasks, getTask, createTask, updateTask, deleteTask, myPublishedTasks,
       acceptTask, setAcceptanceStatus, myAcceptedTasks,
+      checkEmailConfirmed,
     };
   }
 
