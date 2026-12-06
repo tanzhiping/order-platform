@@ -111,6 +111,7 @@ button.primary {
   background: var(--brand); color: var(--brand-ink); font-size: 16px;
 }
 button.small { padding: 7px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); font-size: 13px; }
+button.primary.small { background: var(--brand); color: var(--brand-ink); border: 0; width: auto; }
 button.danger { color: var(--danger); }
 
 .auth-card {
