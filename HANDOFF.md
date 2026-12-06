@@ -13,10 +13,14 @@
 接取者可标记完成（RPC `complete_task`）。RLS：orders 买卖双方各见自己；services 全读、
 本人写。
 
-## 注册/登录
-**邮箱验证已关闭**（autoconfirm 开）：国内网络打不开 supabase.co（被墙超时），
-验证链接永远打不开，邮箱验证对国内用户不可用。历史账号已全部确认。
-注册即通过、登录直接进应用。如果未来要做邮箱验证，需国内可达的自建验证通道。
+## 注册/登录（已改为手机号）
+**邮箱注册登录已废弃**（supabase.co 国内不可达）。现为手机号 + 短信验证码：
+- `phone_users` 表（phone → profile_id）；`sms_codes` 表（验证码，RLS 已关，函数内部校验）
+- `phone_auth` RPC（SECURITY DEFINER）：验证码校验 → register/login 两分支，手机号用户档案用
+  gen_random_uuid() 生成（profiles 的 auth.users 外键已删除，手机/邮箱用户共存）
+- Edge Function `sms-send`：演示模式（码回传页面）/ 阿里云短信（配 ALIYUN_* Secrets 后真实发送）
+- 前端：手机号+验证码界面，60 秒倒计时；session 存 localStorage（phone_session）
+- 注意：profiles_id_fkey 已删，测试清理 profiles 时要排除真实用户（auth.users 回填法）
 
 ## 已移除（勿重建）
 支付相关全部移除（用户明确要求）：无支付页、无 Edge Function、orders 无 payment_status 列。

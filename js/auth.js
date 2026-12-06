@@ -1,4 +1,4 @@
-/* 手机号认证：短信验证码（演示模式码回传页面，接阿里云后真实发送） */
+/* 手机号认证：注册（验证码）+ 登录（密码 / 验证码双模式） */
 const Auth = (() => {
   const SESSION_KEY = "phone_session";
 
@@ -11,14 +11,21 @@ const Auth = (() => {
     }).then((r) => r.json());
   }
 
-  async function register({ phone, code, nickname }) {
-    // 真实模式：RPC 完成验证+建档
+  function rpc(action, params) {
+    const client = supabase.createClient(
+      window.SUPABASE_CONFIG.url, window.SUPABASE_CONFIG.anonKey);
+    return client.rpc("phone_auth", {
+      p_action: action,
+      p_phone: params.phone,
+      p_code: params.code || null,
+      p_password: params.password || null,
+      p_nickname: params.nickname || null,
+    });
+  }
+
+  async function register({ phone, code, nickname, password }) {
     if (!window.SUPABASE_CONFIG.mock) {
-      const client = supabase.createClient(
-        window.SUPABASE_CONFIG.url, window.SUPABASE_CONFIG.anonKey);
-      const { data, error } = await client.rpc("phone_auth", {
-        p_action: "register", p_phone: phone, p_code: code, p_nickname: nickname,
-      });
+      const { data, error } = await rpc("register", { phone, code, nickname, password });
       if (error) throw new Error(error.message);
       if (!data.ok) throw new Error(data.error || "注册失败");
       localStorage.setItem(SESSION_KEY, JSON.stringify({
@@ -30,31 +37,31 @@ const Auth = (() => {
     const users = JSON.parse(localStorage.getItem("phone_users") || "{}");
     if (users[phone]) throw new Error("该手机号已注册");
     const id = "mock-" + Math.random().toString(36).slice(2, 10);
-    users[phone] = { id, nickname: nickname || "用户" };
+    users[phone] = { id, nickname: nickname || "用户", password: password || "" };
     localStorage.setItem("phone_users", JSON.stringify(users));
     localStorage.setItem(SESSION_KEY, JSON.stringify({ phone, profile_id: id, nickname: users[phone].nickname }));
     return { user: { id, phone } };
   }
 
-  async function login({ phone, code }) {
+  async function login({ phone, code, password }) {
     if (!window.SUPABASE_CONFIG.mock) {
-      const client = supabase.createClient(
-        window.SUPABASE_CONFIG.url, window.SUPABASE_CONFIG.anonKey);
-      const { data, error } = await client.rpc("phone_auth", {
-        p_action: "login", p_phone: phone, p_code: code,
-      });
+      const action = password ? "login_password" : "login_code";
+      const { data, error } = await rpc(action, { phone, code, password });
       if (error) throw new Error(error.message);
       if (!data.ok) throw new Error(data.error || "登录失败");
       localStorage.setItem(SESSION_KEY, JSON.stringify({
         phone, profile_id: data.profile_id,
-        nickname: (await client.from("profiles").select("nickname").eq("id", data.profile_id).single()).data?.nickname || "用户",
       }));
       return { user: { id: data.profile_id, phone } };
     }
     // mock 模式
     const users = JSON.parse(localStorage.getItem("phone_users") || "{}");
     const u = users[phone];
-    if (!u) throw new Error("该手机号未注册");
+    if (password) {
+      if (!u || u.password !== password) throw new Error("手机号或密码错误");
+    } else {
+      if (!u) throw new Error("该手机号未注册");
+    }
     localStorage.setItem(SESSION_KEY, JSON.stringify({ phone, profile_id: u.id, nickname: u.nickname }));
     return { user: { id: u.id, phone } };
   }

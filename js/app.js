@@ -310,25 +310,37 @@ async function viewMine() {
   });
 }
 
-/* ---------- 视图：登录 / 注册（手机号 + 短信验证码） ---------- */
+/* ---------- 视图：登录 / 注册（手机号 + 验证码/密码） ---------- */
 function viewAuth(mode) {
   const view = $("#view");
   const isReg = mode === "register";
   let countdown = 0;
+  let pwdMode = !isReg; // 登录默认密码模式，注册用验证码
   view.innerHTML = `
     <div class="auth-card">
       <h1>${isReg ? "注册" : "登录"}</h1>
       <form id="auth-form">
         <label>手机号<input name="phone" inputmode="numeric" maxlength="11" required placeholder="11 位手机号"></label>
-        <label>验证码
-          <div class="code-row">
-            <input name="code" inputmode="numeric" maxlength="6" required placeholder="6 位验证码">
-            <button type="button" id="send-code">获取验证码</button>
-          </div>
-        </label>
+        ${isReg
+          ? `<label>验证码
+              <div class="code-row">
+                <input name="code" inputmode="numeric" maxlength="6" required placeholder="6 位验证码">
+                <button type="button" id="send-code">获取验证码</button>
+              </div></label>
+            <label>密码<input name="password" type="password" required minlength="6" placeholder="至少 6 位"></label>`
+          : `<label>密码<input name="password" type="password" required minlength="6" placeholder="手机号或密码错误就换验证码"></label>
+            <label class="hidden" id="code-label">验证码
+              <div class="code-row">
+                <input name="code" inputmode="numeric" maxlength="6" placeholder="6 位验证码">
+                <button type="button" id="send-code">获取验证码</button>
+              </div>
+            </label>`}
         ${isReg ? `<label>昵称<input name="nickname" required placeholder="别人看到的名字"></label>` : ""}
         <button class="primary" type="submit">${isReg ? "注册" : "登录"}</button>
       </form>
+      ${!isReg ? `<p class="switch">
+        <a href="#" id="toggle-mode">验证码登录</a>
+      </p>` : ""}
       <p class="switch">
         ${isReg
           ? `已有账号？<a href="#/login">去登录</a>`
@@ -337,6 +349,29 @@ function viewAuth(mode) {
     </div>`;
 
   const sendBtn = $("#send-code");
+  const codeLabel = $("#code-label");
+  const pwdInput = view.querySelector('input[name="password"]');
+  const toggleLink = $("#toggle-mode");
+
+  function applyMode() {
+    if (pwdMode) {
+      pwdInput.classList.remove("hidden");
+      if (codeLabel) codeLabel.classList.add("hidden");
+    } else {
+      pwdInput.classList.add("hidden");
+      if (codeLabel) codeLabel.classList.remove("hidden");
+    }
+  }
+  applyMode();
+  if (toggleLink) {
+    toggleLink.onclick = (e) => {
+      e.preventDefault();
+      pwdMode = !pwdMode;
+      toggleLink.textContent = pwdMode ? "验证码登录" : "密码登录";
+      applyMode();
+    };
+  }
+
   sendBtn.onclick = async () => {
     const phone = new FormData($("#auth-form")).get("phone");
     if (!/^1[3-9]\d{9}$/.test(phone)) { toast("请输入正确的手机号"); return; }
@@ -367,17 +402,23 @@ function viewAuth(mode) {
     e.preventDefault();
     const fd = new FormData(e.target);
     const phone = String(fd.get("phone") || "");
-    const code = String(fd.get("code") || "");
     if (!/^1[3-9]\d{9}$/.test(phone)) { toast("请输入正确的手机号"); return; }
-    if (!/^\d{6}$/.test(code)) { toast("请输入 6 位验证码"); return; }
     try {
       if (isReg) {
-        await Auth.register({ phone, code, nickname: fd.get("nickname") });
+        const code = String(fd.get("code") || "");
+        if (!/^\d{6}$/.test(code)) { toast("请输入 6 位验证码"); return; }
+        await Auth.register({
+          phone,
+          code,
+          nickname: fd.get("nickname"),
+          password: fd.get("password"),
+        });
         toast("注册成功");
       } else {
-        await Auth.login({ phone, code });
-        toast("登录成功");
-      }
+          const password = String(fd.get("password") || "");
+          await Auth.login({ phone, password });
+          toast("登录成功");
+        }
       await loadUser();
       location.hash = "#/";
     } catch (err) { toast(err.message || "操作失败"); }
