@@ -30,8 +30,11 @@ submitted → completed + 服务关闭，或驳回回 accepted 供重新提交�
 - orders（接取记录：status pending/accepted/**submitted**/completed/cancelled）；phone_users；sms_codes
 - 函数：accept_task / complete_task / submit_order(p_order_id, p_actor_id) /
   review_order(p_order_id, p_actor_id, p_approved) / phone_auth / is_email_confirmed
-- RLS：services 和 orders 的读/写策略已放宽为 using(true)（手机号用户无 auth 会话，
-  数据隔离由业务层保证——大厅只看别人的任务、我的任务按 profile_id 过滤）
+- RLS：services、orders、profiles 的读/写策略均已放宽为 using(true)（手机号用户无 auth 会话，
+  数据隔离由业务层保证——大厅只看别人的任务、我的任务按 profile_id 过滤）。
+  ⚠️ 2026-12-06 教训：凡是 `auth.uid()` 的 RLS 策略对手机号用户都等于拒绝（auth.uid() 恒 NULL），
+  profiles 的 insert/update 曾因此拦住发布兜底补建，报「new row violates row-level security
+  policy for table "profiles"」。已全部放宽；以后加策略别用 auth.uid()。
 
 ## 凭据（新会话需要用户重新提供）
 - GitHub Token：用户自己生成（Settings → Developer settings → Tokens，只勾 repo）

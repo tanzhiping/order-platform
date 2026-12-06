@@ -44,8 +44,9 @@ alter table orders enable row level security;
 
 -- profiles：所有人可看；本人可改
 create policy "profiles_read_all" on profiles for select using (true);
-create policy "profiles_insert_own"  on profiles for insert with check (id = auth.uid());
-create policy "profiles_update_own"  on profiles for update using (id = auth.uid());
+-- 手机号体系无 auth 会话（auth.uid() 恒 NULL），insert/update 放宽为 true
+create policy "profiles_insert_any" on profiles for insert with check (true);
+create policy "profiles_update_any" on profiles for update using (true);
 
 -- services：所有人可看上架的；服务者只管自己的
 create policy "services_read_all"     on services for select using (true);
