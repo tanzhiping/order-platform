@@ -277,7 +277,9 @@ async function viewMine() {
         <div class="svc-ops">
           ${t.status === "active" || t.status === "in_progress"
             ? `<button data-close="${t.id}">关闭</button>`
-            : `<button data-reopen="${t.id}">重新开放</button>`}
+            : o
+              ? `<span class="muted ops-note">验收结束后可重新开放</span>`
+              : `<button data-reopen="${t.id}">重新开放</button>`}
           ${o && o.status === "submitted"
             ? `<button class="primary small" data-approve="${o.id}">验收通过</button>
                <button data-reject="${o.id}">驳回</button>`
@@ -460,6 +462,9 @@ function viewAuth(mode) {
       } else {
           const password = String(fd.get("password") || "");
           const code = String(fd.get("code") || "");
+          if (!pwdMode && !/^\d{6}$/.test(code)) {
+            toast("请输入 6 位验证码"); return;
+          }
           await Auth.login({ phone, password, code });
           toast("登录成功");
         }
