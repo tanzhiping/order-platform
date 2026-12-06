@@ -4,6 +4,7 @@ const $ = (sel, root = document) => root.querySelector(sel);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g,
   (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const money = (n) => "¥" + Number(n || 0).toLocaleString("zh-CN");
+const maskPhone = (p) => p ? p.slice(0, 3) + "****" + p.slice(7) : "";
 
 function toast(msg) {
   let t = $("#toast");
@@ -49,7 +50,7 @@ function renderNav() {
   nav.innerHTML = `
     <a href="#/publish">发布任务</a>
     <a href="#/mine">我的任务</a>
-    <a href="#/profile">${esc(state.user.email)}</a>
+    <a href="#/profile">${esc(maskPhone(state.user.phone || ""))}</a>
     <a href="#" id="logout">退出</a>`;
   $("#logout").onclick = async (e) => {
     e.preventDefault();
@@ -309,44 +310,72 @@ async function viewMine() {
   });
 }
 
-/* ---------- 视图：登录 / 注册 ---------- */
+/* ---------- 视图：登录 / 注册（手机号 + 短信验证码） ---------- */
 function viewAuth(mode) {
   const view = $("#view");
   const isReg = mode === "register";
+  let countdown = 0;
   view.innerHTML = `
     <div class="auth-card">
       <h1>${isReg ? "注册" : "登录"}</h1>
       <form id="auth-form">
-        <label>邮箱<input type="email" name="email" required></label>
-        <label>密码<input type="password" name="password" required minlength="6"></label>
+        <label>手机号<input name="phone" inputmode="numeric" maxlength="11" required placeholder="11 位手机号"></label>
+        <label>验证码
+          <div class="code-row">
+            <input name="code" inputmode="numeric" maxlength="6" required placeholder="6 位验证码">
+            <button type="button" id="send-code">获取验证码</button>
+          </div>
+        </label>
         ${isReg ? `<label>昵称<input name="nickname" required placeholder="别人看到的名字"></label>` : ""}
         <button class="primary" type="submit">${isReg ? "注册" : "登录"}</button>
       </form>
       <p class="switch">
         ${isReg
           ? `已有账号？<a href="#/login">去登录</a>`
-          : `没有账号？<a href="#/register">免费注册</a>`}
+          : `没有账号？<a href="#/register">手机号注册</a>`}
       </p>
     </div>`;
+
+  const sendBtn = $("#send-code");
+  sendBtn.onclick = async () => {
+    const phone = new FormData($("#auth-form")).get("phone");
+    if (!/^1[3-9]\d{9}$/.test(phone)) { toast("请输入正确的手机号"); return; }
+    sendBtn.disabled = true;
+    try {
+      const res = await Auth.sendCode(phone, isReg ? "register" : "login");
+      if (res.error) throw new Error(res.error);
+      if (res.demo) {
+        toast(`演示模式：验证码 ${res.code}（接阿里云后真实发送）`);
+      } else {
+        toast("验证码已发送，请查收短信");
+      }
+      countdown = 60;
+      const tick = () => {
+        if (countdown <= 0) { sendBtn.disabled = false; sendBtn.textContent = "获取验证码"; return; }
+        sendBtn.textContent = `${countdown}s`;
+        countdown--;
+        setTimeout(tick, 1000);
+      };
+      tick();
+    } catch (e) {
+      sendBtn.disabled = false;
+      toast("发送失败：" + e.message);
+    }
+  };
 
   $("#auth-form").onsubmit = async (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
-    const email = fd.get("email"), password = fd.get("password");
+    const phone = String(fd.get("phone") || "");
+    const code = String(fd.get("code") || "");
+    if (!/^1[3-9]\d{9}$/.test(phone)) { toast("请输入正确的手机号"); return; }
+    if (!/^\d{6}$/.test(code)) { toast("请输入 6 位验证码"); return; }
     try {
-      let res;
       if (isReg) {
-        res = await Auth.signUp({
-          email, password,
-          options: { data: { nickname: fd.get("nickname") } },
-        });
-        if (res.data?.error || !res.data?.user)
-          throw new Error(res.data?.error?.message || "注册失败");
+        await Auth.register({ phone, code, nickname: fd.get("nickname") });
         toast("注册成功");
       } else {
-        res = await Auth.signInWithPassword({ email, password });
-        if (res.data?.error || !res.data?.user)
-          throw new Error(res.data?.error?.message || "邮箱或密码错误");
+        await Auth.login({ phone, code });
         toast("登录成功");
       }
       await loadUser();

@@ -145,6 +145,14 @@ button.danger { color: var(--danger); }
 .tag.off { background: #f1f2f4; color: var(--muted); }
 .muted { color: var(--muted); font-size: 13px; margin: 4px 0; }
 
+.code-row { display: flex; gap: 8px; }
+.code-row input { flex: 1; }
+.code-row button {
+  flex-shrink: 0; padding: 0 14px; border: 1px solid var(--line);
+  border-radius: 10px; background: var(--card); font-size: 13px; color: var(--ink);
+}
+.code-row button:disabled { color: var(--muted); }
+
 .loading, .empty, .error { text-align: center; color: var(--muted); padding: 30px 0; }
 .error { color: var(--danger); }
 
