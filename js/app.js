@@ -234,9 +234,10 @@ async function viewPay(orderId) {
 
   let codeUrl = "";
   try {
-    const res = await fetch("/functions/v1/wechat-pay", {
+    const fnUrl = (window.SUPABASE_CONFIG.url || "") + "/functions/v1/wechat-pay";
+    const res = await fetch(fnUrl, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "apikey": window.SUPABASE_CONFIG.anonKey },
       body: JSON.stringify({ order_id: orderId }),
     });
     const data = await res.json();
