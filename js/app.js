@@ -21,52 +21,13 @@ function toast(msg) {
 /* ---------- 全局状态 ---------- */
 const state = { user: null, profile: null };
 
-function showVerifyPanel(email) {
-  const view = $("#view");
-  view.innerHTML = `
-    <div class="auth-card">
-      <h1>验证邮件已发送</h1>
-      <p class="muted">我们给 <b>${esc(email)}</b> 发了一封验证邮件，
-        点击邮件里的链接完成验证，然后回来登录。</p>
-      <p class="muted small">链接打不开？多半是链接太长被邮件客户端截断，
-        点下面按钮重发一封新的。</p>
-      <button id="resend-btn" class="primary">重发验证邮件</button>
-      <p class="switch"><a href="#/login">去登录</a></p>
-    </div>`;
-  $("#resend-btn").onclick = async () => {
-    const btn = $("#resend-btn");
-    btn.disabled = true;
-    btn.textContent = "已发送，请查收…";
-    try {
-      await Auth.resendConfirmation(email);
-      toast("已重发，请查收新邮件");
-    } catch (e) {
-      btn.disabled = false;
-      btn.textContent = "重发失败，重试";
-      toast("重发失败：" + e.message);
-    }
-  };
-}
-
 async function loadUser() {
   const { data: { session } } = await Auth.getSession();
   if (session?.user) {
     state.user = session.user;
-    // 邮箱验证强制：未验证的会话直接踢出
-    const confirmed = await DB.checkEmailConfirmed(session.user.email).catch(() => true);
-    if (confirmed) {
-      try {
-        state.profile = await DB.getProfile(session.user.id);
-      } catch { /* 档案未建好，忽略 */ }
-    } else {
-      await Auth.signOut();
-      state.user = null; state.profile = null;
-      renderNav();
-      if (location.hash === "/" || location.hash === "") {
-        showVerifyPanel(session.user.email);
-      }
-      return;
-    }
+    try {
+      state.profile = await DB.getProfile(session.user.id);
+    } catch { /* 档案未建好，忽略 */ }
   }
   renderNav();
 }
@@ -381,36 +342,12 @@ function viewAuth(mode) {
         });
         if (res.data?.error || !res.data?.user)
           throw new Error(res.data?.error?.message || "注册失败");
-        // 邮箱验证模式：注册后不自动登录，提示去邮箱点确认链接
-        const card = document.querySelector(".auth-card");
-        if (card) {
-          card.innerHTML = `
-            <h1>验证邮件已发送</h1>
-            <p class="muted">我们给 <b>${esc(email)}</b> 发了一封验证邮件，
-              点击邮件里的链接完成验证，然后回来登录。</p>
-            <p class="switch"><a href="#/login">去登录</a></p>`;
-        }
-        toast("注册成功，请查收邮件");
-        return;
+        toast("注册成功");
       } else {
         res = await Auth.signInWithPassword({ email, password });
-        if (res.data?.error || !res.data?.user) {
-          // 客户端可能吞掉 email_not_confirmed 错误，统一先查验证状态
-          const confirmed = await DB.checkEmailConfirmed(email);
-          if (!confirmed) {
-            showVerifyPanel(email);
-            return;
-          }
+        if (res.data?.error || !res.data?.user)
           throw new Error(res.data?.error?.message || "邮箱或密码错误");
-        }
         toast("登录成功");
-        // 邮箱验证强制：未验证的登录直接踢回验证面板
-        const confirmed = await DB.checkEmailConfirmed(email);
-        if (!confirmed) {
-          await Auth.signOut();
-          showVerifyPanel(email);
-          return;
-        }
       }
       await loadUser();
       location.hash = "#/";
