@@ -188,6 +188,28 @@ button.danger:hover { border-color: var(--danger); }
 
 .hidden { display: none !important; }
 button:disabled { opacity: .45; cursor: not-allowed; }
+
+/* 通知铃铛 */
+.bell { position: relative; font-size: 16px; }
+.bell-badge {
+  position: absolute; top: -7px; right: -11px;
+  min-width: 17px; height: 17px; padding: 0 4px;
+  border-radius: 999px; background: var(--danger);
+  color: #fff; font-size: 11px; line-height: 17px; text-align: center;
+  animation: badgePop .25s ease;
+}
+@keyframes badgePop {
+  from { transform: scale(.4); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+.notif-ops { margin: 0 0 12px; }
+.notif-item.unread b { color: var(--brand); }
+.notif-item .dot {
+  width: 8px; height: 8px; border-radius: 50%;
+  background: var(--brand); flex-shrink: 0;
+}
+.notif-item.unread .dot { background: var(--brand); }
+.notif-item:not(.unread) .dot { background: var(--line); }
 .code-row { display: flex; gap: 8px; }
 .code-row input { flex: 1; }
 .code-row button {

@@ -22,6 +22,18 @@ function toast(msg) {
 /* ---------- 全局状态 ---------- */
 const state = { user: null, profile: null };
 
+async function refreshUnread() {
+  if (!state.user) return;
+  try {
+    const n = await DB.unreadCount(state.user.id);
+    const badge = $("#bell-badge");
+    if (badge) {
+      badge.textContent = n > 99 ? "99+" : String(n);
+      badge.classList.toggle("hidden", n === 0);
+    }
+  } catch { /* 通知查询失败不阻塞页面 */ }
+}
+
 async function loadUser() {
   const { data: { session } } = await Auth.getSession();
   if (session?.user) {
@@ -48,10 +60,12 @@ function renderNav() {
     return;
   }
   nav.innerHTML = `
+    <a href="#/notifications" class="bell" title="通知">🔔<span id="bell-badge" class="bell-badge hidden">0</span></a>
     <a href="#/publish">发布任务</a>
     <a href="#/mine">我的任务</a>
     <a href="#/profile">${esc(maskPhone(state.user.phone || ""))}</a>
     <a href="#" id="logout">退出</a>`;
+  refreshUnread();
   $("#logout").onclick = async (e) => {
     e.preventDefault();
     await Auth.signOut();
@@ -498,6 +512,40 @@ function viewProfile() {
   };
 }
 
+/* ---------- 视图：通知 ---------- */
+async function viewNotifications() {
+  const view = $("#view");
+  if (!state.user) { location.hash = "#/login"; return; }
+  let list;
+  try { list = await DB.getNotifications(state.user.id); }
+  catch { view.innerHTML = `<p class="error">通知加载失败</p>`; return; }
+
+  view.innerHTML = `
+    <h1>通知</h1>
+    <div class="notif-ops"><button id="read-all">全部标为已读</button></div>
+    <div id="notif-list" class="ord-list"></div>`;
+
+  const items = $("#notif-list");
+  items.innerHTML = list.length
+    ? list.map((n) => `
+      <div class="ord-item notif-item ${n.read ? "" : "unread"}" data-goto="${n.task_id}">
+        <div>
+          <b>${esc(n.message)}</b>
+          <p class="muted">${new Date(n.created_at).toLocaleString("zh-CN")}</p>
+        </div>
+        <span class="dot" title="${n.read ? "已读" : "未读"}"></span>
+      </div>`).join("")
+    : `<p class="empty">暂无通知</p>`;
+  items.querySelectorAll("[data-goto]").forEach((el) =>
+    el.onclick = () => { location.hash = "#/task/" + el.dataset.goto; });
+  $("#read-all").onclick = async () => {
+    await DB.markAllRead(state.user.id);
+    toast("已全部标为已读");
+    viewNotifications();
+    renderNav();
+  };
+}
+
 /* ---------- 路由 ---------- */
 const routes = {
   "/": viewHome,
@@ -507,6 +555,7 @@ const routes = {
   "/publish": viewPublish,
   "/mine": viewMine,
   "/profile": viewProfile,
+  "/notifications": viewNotifications,
 };
 
 function router() {
@@ -515,6 +564,7 @@ function router() {
   const param = parts[1] || "";
   const handler = routes[path] || viewHome;
   handler(param);
+  refreshUnread();
 }
 
 window.addEventListener("hashchange", router);

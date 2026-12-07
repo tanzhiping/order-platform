@@ -77,6 +77,19 @@ const DB = (() => {
       write("services", tasks().filter((t) => t.id !== id));
       write("orders", accs().filter((o) => o.service_id !== id));
     }
+    async function getNotifications(uid) {
+      return read("notifications")
+        .filter((n) => n.user_id === uid)
+        .sort((a, b) => b.created_at.localeCompare(a.created_at));
+    }
+    async function unreadCount(uid) {
+      return read("notifications").filter((n) => n.user_id === uid && !n.read).length;
+    }
+    async function markAllRead(uid) {
+      const list = read("notifications");
+      list.forEach((n) => { if (n.user_id === uid) n.read = true; });
+      write("notifications", list);
+    }
     async function myPublishedTasks(uid) {
       return tasks()
         .filter((t) => t.provider_id === uid)
@@ -99,6 +112,12 @@ const DB = (() => {
       const list = accs(); list.push(a); write("orders", list);
       // 任务进入进行中
       await updateTask(body.task_id, { status: "in_progress" });
+      // 通知发布者
+      write("notifications", [...read("notifications"), {
+        user_id: body.publisher_id, task_id: body.task_id,
+        type: "accepted", message: "你的任务已被接取",
+        read: false, created_at: new Date().toISOString(),
+      }]);
       return a;
     }
     async function setAcceptanceStatus(id, status) {
@@ -119,6 +138,12 @@ const DB = (() => {
       if (list[i].status !== "accepted") throw new Error("当前状态不可提交交付");
       if (list[i].customer_id !== uid) throw new Error("只有接取人可以提交交付");
       list[i].status = "submitted"; write("orders", list);
+      // 通知发布者
+      write("notifications", [...read("notifications"), {
+        user_id: list[i].provider_id, task_id: list[i].service_id,
+        type: "submitted", message: "接取人提交了交付，待你验收",
+        read: false, created_at: new Date().toISOString(),
+      }]);
     }
     async function reviewOrder(id, approved, uid) {
       const list = accs();
@@ -170,6 +195,7 @@ const DB = (() => {
       listTasks, getTask, createTask, updateTask, deleteTask, myPublishedTasks,
       acceptTask, setAcceptanceStatus, submitOrder, reviewOrder,
       myAcceptedTasks, pendingOrders, getOrderForTask,
+      getNotifications, unreadCount, markAllRead,
       checkEmailConfirmed,
     };
   }
@@ -237,6 +263,29 @@ const DB = (() => {
         .limit(1);
       if (active && active.length) throw new Error("任务已被接取，验收结束前不可删除");
       const { error } = await client.from("services").delete().eq("id", id);
+      if (error) throw new Error(error.message);
+    }
+    async function getNotifications(uid) {
+      const { data, error } = await client
+        .from("notifications")
+        .select("*, task:services(title)")
+        .eq("user_id", uid)
+        .order("created_at", { ascending: false });
+      if (error) throw new Error(error.message);
+      return data || [];
+    }
+    async function unreadCount(uid) {
+      const { data, error } = await client
+        .from("notifications")
+        .select("id")
+        .eq("user_id", uid)
+        .eq("read", false)
+        .limit(1);
+      if (error) throw new Error(error.message);
+      return (data || []).length;
+    }
+    async function markAllRead(uid) {
+      const { error } = await client.from("notifications").update({ read: true }).eq("user_id", uid);
       if (error) throw new Error(error.message);
     }
     async function myPublishedTasks(uid) {
@@ -314,6 +363,7 @@ const DB = (() => {
       listTasks, getTask, createTask, updateTask, deleteTask, myPublishedTasks,
       acceptTask, setAcceptanceStatus, submitOrder, reviewOrder,
       myAcceptedTasks, pendingOrders, getOrderForTask,
+      getNotifications, unreadCount, markAllRead,
       checkEmailConfirmed,
     };
   }
