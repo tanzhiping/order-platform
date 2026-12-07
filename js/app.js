@@ -162,9 +162,15 @@ async function viewTask(id) {
   const isMine = state.user && t.provider_id === state.user.id;
   const canAccept = state.user && !isMine && t.status === "active";
   const order = await DB.getOrderForTask(id).catch(() => null);
+  const takerState = order
+    ? (order.status === "submitted" ? "已提交交付，等待发布方验收"
+       : order.status === "completed" ? "已完成" : "开工中")
+    : null;
   const takerLine = order
-    ? `<p class="muted">接取人：${esc(order.taker?.nickname || "用户")} · ${
-        order.status === "submitted" ? "已提交交付，等待发布方验收" : "开工中"}</p>`
+    ? `<p class="muted">接取人：${esc(order.taker?.nickname || "用户")} · ${takerState}</p>
+       ${order.deliverable_url
+         ? `<p class="muted"><a href="${esc(order.deliverable_url)}" target="_blank">查看证明材料</a></p>`
+         : ""}`
     : "";
 
   view.innerHTML = `

@@ -199,7 +199,7 @@ const DB = (() => {
     }
     async function getOrderForTask(taskId) {
       const o = accs().find((x) => x.service_id === taskId
-        && (x.status === "accepted" || x.status === "submitted"));
+        && ["accepted", "submitted", "completed"].includes(x.status));
       if (!o) return null;
       const t = tasks().find((x) => x.id === taskId);
       const taker = read("profiles").find((x) => x.id === o.customer_id)?.nickname || "用户";
@@ -385,7 +385,7 @@ const DB = (() => {
         .from("orders")
         .select("*, taker:profiles!customer_id(nickname)")
         .eq("service_id", taskId)
-        .in("status", ["accepted", "submitted"])
+        .in("status", ["accepted", "submitted", "completed"])
         .limit(1);
       if (error) throw new Error(error.message);
       return data?.[0] || null;
