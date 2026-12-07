@@ -90,6 +90,11 @@ const DB = (() => {
       list.forEach((n) => { if (n.user_id === uid) n.read = true; });
       write("notifications", list);
     }
+    async function markNotificationRead(id) {
+      const list = read("notifications");
+      const i = list.findIndex((n) => n.id === id);
+      if (i >= 0) { list[i].read = true; write("notifications", list); }
+    }
     async function myPublishedTasks(uid) {
       return tasks()
         .filter((t) => t.provider_id === uid)
@@ -114,7 +119,7 @@ const DB = (() => {
       await updateTask(body.task_id, { status: "in_progress" });
       // 通知发布者
       write("notifications", [...read("notifications"), {
-        user_id: body.publisher_id, task_id: body.task_id,
+        id: uid(), user_id: body.publisher_id, task_id: body.task_id,
         type: "accepted", message: "你的任务已被接取",
         read: false, created_at: new Date().toISOString(),
       }]);
@@ -140,6 +145,7 @@ const DB = (() => {
       list[i].status = "submitted"; write("orders", list);
       // 通知发布者
       write("notifications", [...read("notifications"), {
+        id: crypto.randomUUID ? crypto.randomUUID() : "n-" + Date.now(),
         user_id: list[i].provider_id, task_id: list[i].service_id,
         type: "submitted", message: "接取人提交了交付，待你验收",
         read: false, created_at: new Date().toISOString(),
@@ -158,6 +164,7 @@ const DB = (() => {
         // 通知接取者：验收通过 + 报酬
         const task = tasks().find((x) => x.id === list[i].service_id);
         write("notifications", [...read("notifications"), {
+          id: crypto.randomUUID ? crypto.randomUUID() : "n-" + Date.now(),
           user_id: list[i].customer_id, task_id: list[i].service_id,
           type: "approved",
           message: `发布方已验收通过，订单完成，报酬 ${task ? task.price : ""} 元`,
@@ -204,7 +211,7 @@ const DB = (() => {
       listTasks, getTask, createTask, updateTask, deleteTask, myPublishedTasks,
       acceptTask, setAcceptanceStatus, submitOrder, reviewOrder,
       myAcceptedTasks, pendingOrders, getOrderForTask,
-      getNotifications, unreadCount, markAllRead,
+      getNotifications, unreadCount, markAllRead, markNotificationRead,
       checkEmailConfirmed,
     };
   }
@@ -297,6 +304,10 @@ const DB = (() => {
       const { error } = await client.from("notifications").update({ read: true }).eq("user_id", uid);
       if (error) throw new Error(error.message);
     }
+    async function markNotificationRead(id) {
+      const { error } = await client.from("notifications").update({ read: true }).eq("id", id);
+      if (error) throw new Error(error.message);
+    }
     async function myPublishedTasks(uid) {
       const { data, error } = await client
         .from("services").select("*").eq("provider_id", uid)
@@ -372,7 +383,7 @@ const DB = (() => {
       listTasks, getTask, createTask, updateTask, deleteTask, myPublishedTasks,
       acceptTask, setAcceptanceStatus, submitOrder, reviewOrder,
       myAcceptedTasks, pendingOrders, getOrderForTask,
-      getNotifications, unreadCount, markAllRead,
+      getNotifications, unreadCount, markAllRead, markNotificationRead,
       checkEmailConfirmed,
     };
   }

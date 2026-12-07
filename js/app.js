@@ -533,7 +533,7 @@ async function viewNotifications() {
   const items = $("#notif-list");
   items.innerHTML = list.length
     ? list.map((n) => `
-      <div class="ord-item notif-item ${n.read ? "" : "unread"}" data-goto="${n.task_id}">
+      <div class="ord-item notif-item ${n.read ? "" : "unread"}" data-notif="${n.id}" data-goto="${n.task_id}">
         <div>
           <b>${esc(n.message)}</b>
           <p class="muted">${new Date(n.created_at).toLocaleString("zh-CN")}</p>
@@ -542,7 +542,11 @@ async function viewNotifications() {
       </div>`).join("")
     : `<p class="empty">暂无通知</p>`;
   items.querySelectorAll("[data-goto]").forEach((el) =>
-    el.onclick = () => { location.hash = "#/task/" + el.dataset.goto; });
+    el.onclick = async () => {
+      // 点开即标记该条已读
+      try { await DB.markNotificationRead(el.dataset.notif); } catch { /* 标记失败不挡跳转 */ }
+      location.hash = "#/task/" + el.dataset.goto;
+    });
   $("#read-all").onclick = async () => {
     await DB.markAllRead(state.user.id);
     toast("已全部标为已读");
