@@ -7,17 +7,22 @@
 - Supabase 项目 `order-platform`（ref: `zwkhferqubmohdzqqvzz`，首尔节点，免费档）
 
 ## 核心流程（已完成）
-手机号注册（验证码+密码）→ 发布任务 → 大厅只显示**他人**待接任务（搜索+分类）→ 接取（填备注，
-RPC `accept_task`：插 orders + 任务置 in_progress）→ 接取人在「我的任务」点**提交交付**
-（RPC `submit_order`：accepted → submitted）→ 发布者**验收通过/驳回**（RPC `review_order`：
-submitted → completed + 服务关闭，或驳回回 accepted 供重新提交）→ 登录双模式：密码（默认）/验证码。
-2026-12-06 新增交付验收环节，修复任务详情页 isMine 误用 publisher_id 的线上 bug。
-**任务被接取后（进行中/待验收）禁止删除**：前端按钮禁用 + deleteTask 查活跃订单拦截（mock/真实双模式，
-仅前端拦截不够，后端也拦——直接调 DB.deleteTask 会被拒）。
+手机号注册（验证码+密码，**同一手机号只能注册一个用户**——phone_auth register 查重）→ 发布任务 →
+大厅只显示**他人**待接任务（搜索+分类）→ 接取（**无备注**，RPC `accept_task`：插 orders + 任务置
+in_progress，**带状态查重防重复接取**）→ 接取人在「我的任务」点**提交交付**（**必填证明材料**：
+拍照 capture="environment" 或本地上传，走 Storage bucket `uploads` 路径 deliverables/，
+URL 存 orders.deliverable_url；RPC `submit_order`：accepted → submitted）→ 发布者**验收通过/驳回**
+（RPC `review_order`：submitted → completed + 服务关闭，或驳回回 accepted 供重新提交）→
+登录双模式：密码（默认）/验证码。
+**任务被接取后（进行中/待验收）禁止删除**（前端按钮禁用 + deleteTask 查活跃订单拦截，mock/真实双模式）；
+**完成后不可重新开放**（pendingOrders 含 completed 订单，前端显示「任务已完成，不可重新开放」）。
 **站内通知**：任务被接取、接取人提交交付、验收通过时，对应一方收到通知
 （accept_task/submit_order/review_order RPC 内写 notifications 行：user_id/task_id/
 type accepted|submitted|approved/message）。验收通过通知接取者并带报酬金额
 （「发布方已验收通过，订单完成，报酬 X 元」）。前端顶栏 🔔 铃铛 + 未读角标
+（refreshUnread 每次路由切换刷新）+ /notifications 通知页（**点开即标记该条已读**，
+「全部标为已读」）。接取者「我的任务」已完成订单显示「报酬 ¥X 已确认」，
+任务详情页可点「查看证明材料」。
 （refreshUnread 每次路由切换刷新）+ /notifications 通知页（点条目跳任务详情，
 「全部标为已读」）。**任务完成后不可重新开放**（pendingOrders 含 completed 订单，
 前端显示「任务已完成，不可重新开放」，仅未接取过的任务可重新开放）。接取者
@@ -84,4 +89,5 @@ uploads Storage bucket 删不掉（API 限制），空 bucket 留着无害，前
 教训保留：RLS 拦截可能静默失效（PATCH 204 但 0 行生效）；测试时注意 ensureUser 登录顺序
 （后登录的用户会成为后续操作的 session 主体）。
 注：回退后用户又单独要求加回「接取后禁删」，已重新实现（见核心流程一节）；
-accept_task 防重未加回。
+accept_task 防重于 2026-12-07 通知功能迁移时重新加回。orders update RLS
+曾恢复 provider-only，2026-12-07 证明材料上传需要接取者写自己的 deliverable_url，再次放宽为 true。
