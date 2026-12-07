@@ -285,20 +285,23 @@ async function viewMine() {
           <b>${esc(t.title)}</b>
           <span class="tag ${t.status === "active" ? "" : "off"}">${STATUS_TAG[t.status] || t.status}</span>
           <p class="muted">${money(t.price)} · ${esc(t.category)}</p>
-          ${o ? `<p class="muted">接取人：${esc(o.taker?.nickname || "用户")} ·
-            ${o.status === "submitted" ? "已提交交付，待你验收" : "开工中"}</p>` : ""}
+          ${o ? `<p class="muted">接取人：${esc(o.taker?.nickname || "用户")} · ${
+            o.status === "submitted" ? "已提交交付，待你验收"
+            : o.status === "completed" ? "已完成" : "开工中"}</p>` : ""}
         </div>
         <div class="svc-ops">
           ${t.status === "active" || t.status === "in_progress"
             ? `<button data-close="${t.id}">关闭</button>`
             : o
-              ? `<span class="muted ops-note">验收结束后可重新开放</span>`
+              ? (o.status === "completed"
+                  ? `<span class="muted ops-note">任务已完成，不可重新开放</span>`
+                  : `<span class="muted ops-note">验收结束后可重新开放</span>`)
               : `<button data-reopen="${t.id}">重新开放</button>`}
           ${o && o.status === "submitted"
             ? `<button class="primary small" data-approve="${o.id}">验收通过</button>
                <button data-reject="${o.id}">驳回</button>`
             : ""}
-          ${o
+          ${o && (o.status === "accepted" || o.status === "submitted")
             ? `<button disabled title="任务已被接取，验收结束前不可删除">删除</button>`
             : `<button data-del="${t.id}" class="danger">删除</button>`}
         </div>
@@ -344,6 +347,8 @@ async function viewMine() {
             new Date(a.created_at).toLocaleString("zh-CN")}</p>
           ${a.status === "submitted"
             ? `<p class="muted">已提交交付，等待发布方验收</p>` : ""}
+          ${a.status === "completed"
+            ? `<p class="muted">报酬 ${money(a.task?.price || 0)} 已确认</p>` : ""}
           ${a.note ? `<p class="muted">备注：${esc(a.note)}</p>` : ""}
         </div>
         <div class="svc-ops">

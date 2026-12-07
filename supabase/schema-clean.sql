@@ -61,6 +61,23 @@ begin
   return new;
 end;' language plpgsql security definer;
 
+-- ===== 站内通知 =====
+-- 任务被接取（accepted）/ 接取人提交交付（submitted）/ 验收通过（approved）→ 通知对应一方
+create table if not exists notifications (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references profiles(id) on delete cascade,
+  task_id uuid not null references services(id) on delete cascade,
+  type text not null check (type in ('accepted','submitted','approved')),
+  message text not null,
+  read boolean not null default false,
+  created_at timestamptz not null default now()
+);
+create index if not exists notifications_user_idx on notifications(user_id);
+alter table notifications enable row level security;
+create policy "notifications_read_all" on notifications for select using (true);
+create policy "notifications_insert_any" on notifications for insert with check (true);
+create policy "notifications_update_all" on notifications for update using (true);
+
 create or replace trigger on_auth_user_created
   after insert on auth.users
   for each row execute function public.handle_new_user();

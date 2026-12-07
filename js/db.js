@@ -155,14 +155,23 @@ const DB = (() => {
         list[i].status = "completed"; write("orders", list);
         const t = accs().find((x) => x.id === id);
         if (t) await updateTask(t.service_id, { status: "closed" });
+        // 通知接取者：验收通过 + 报酬
+        const task = tasks().find((x) => x.id === list[i].service_id);
+        write("notifications", [...read("notifications"), {
+          user_id: list[i].customer_id, task_id: list[i].service_id,
+          type: "approved",
+          message: `发布方已验收通过，订单完成，报酬 ${task ? task.price : ""} 元`,
+          read: false, created_at: new Date().toISOString(),
+        }]);
       } else {
         list[i].status = "accepted"; write("orders", list);
       }
     }
-    // 发布者视角：等我验收的订单（进行中 / 待验收）
+    // 发布者视角：任务的接取订单（进行中 / 待验收 / 已完成——已完成用于禁重新开放）
     async function pendingOrders(uid) {
       return accs()
-        .filter((o) => o.provider_id === uid && (o.status === "accepted" || o.status === "submitted"))
+        .filter((o) => o.provider_id === uid
+          && ["accepted", "submitted", "completed"].includes(o.status))
         .map((o) => {
           const t = tasks().find((x) => x.id === o.service_id);
           return { ...o, task: t ? { title: t.title, price: t.price } : null,
@@ -323,13 +332,13 @@ const DB = (() => {
       });
       if (error) throw new Error(error.message);
     }
-    // 发布者视角：等我验收的订单（进行中 / 待验收）
+    // 发布者视角：任务的接取订单（进行中 / 待验收 / 已完成——已完成用于禁重新开放）
     async function pendingOrders(uid) {
       const { data, error } = await client
         .from("orders")
         .select("*, task:services(title, price), taker:profiles!customer_id(nickname)")
         .eq("provider_id", uid)
-        .in("status", ["accepted", "submitted"])
+        .in("status", ["accepted", "submitted", "completed"])
         .order("created_at", { ascending: false });
       if (error) throw new Error(error.message);
       return data || [];
