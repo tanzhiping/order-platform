@@ -183,9 +183,6 @@ async function viewTask(id) {
       ${canAccept
         ? `<h2>我来接取</h2>
            <form id="accept-form">
-             <label>接单备注（可选）
-               <textarea name="note" rows="3" placeholder="说明你打算怎么做、交付时间"></textarea>
-             </label>
              <button class="primary" type="submit">接取这个任务</button>
            </form>`
         : !state.user
@@ -349,19 +346,28 @@ async function viewMine() {
             ? `<p class="muted">已提交交付，等待发布方验收</p>` : ""}
           ${a.status === "completed"
             ? `<p class="muted">报酬 ${money(a.task?.price || 0)} 已确认</p>` : ""}
+          ${a.deliverable_url
+            ? `<p class="muted"><a href="${esc(a.deliverable_url)}" target="_blank">查看证明材料</a></p>` : ""}
           ${a.note ? `<p class="muted">备注：${esc(a.note)}</p>` : ""}
         </div>
         <div class="svc-ops">
           ${a.status === "accepted"
-            ? `<button class="primary small" data-submit="${a.id}">提交交付</button>`
+            ? `<label class="file-label">证明材料（拍照/上传，必填）
+                 <input type="file" accept="image/*" capture="environment" data-file="${a.id}" required></label>
+               <button class="primary small" data-submit="${a.id}">提交交付</button>`
             : ""}
         </div>
       </div>`).join("")
     : `<p class="empty">还没有接取的任务，<a href="#/">去大厅看看</a></p>`;
   accList.querySelectorAll("[data-submit]").forEach((b) => b.onclick = async () => {
-    await DB.submitOrder(b.dataset.submit, state.user.id);
-    toast("已提交交付，等待发布方验收");
-    viewMine();
+    const fileInput = accList.querySelector(`input[data-file="${b.dataset.submit}"]`);
+    const file = fileInput?.files?.[0] || null;
+    if (!file) { toast("请先拍照或上传证明材料"); return; }
+    try {
+      await DB.submitOrder(b.dataset.submit, state.user.id, file);
+      toast("证明材料已上传，等待发布方验收");
+      viewMine();
+    } catch (err) { toast("提交失败：" + err.message); }
   });
 }
 

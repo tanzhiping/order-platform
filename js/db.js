@@ -136,13 +136,15 @@ const DB = (() => {
         if (t) await updateTask(t.service_id, { status: "closed" });
       }
     }
-    async function submitOrder(id, uid) {
+    async function submitOrder(id, uid, deliverableFile) {
       const list = accs();
       const i = list.findIndex((x) => x.id === id);
       if (i < 0) throw new Error("接取记录不存在");
       if (list[i].status !== "accepted") throw new Error("当前状态不可提交交付");
       if (list[i].customer_id !== uid) throw new Error("只有接取人可以提交交付");
-      list[i].status = "submitted"; write("orders", list);
+      list[i].status = "submitted";
+      if (deliverableFile) list[i].deliverable_url = await uploadFile(deliverableFile, "deliverables");
+      write("orders", list);
       // 通知发布者
       write("notifications", [...read("notifications"), {
         id: crypto.randomUUID ? crypto.randomUUID() : "n-" + Date.now(),
@@ -150,6 +152,15 @@ const DB = (() => {
         type: "submitted", message: "接取人提交了交付，待你验收",
         read: false, created_at: new Date().toISOString(),
       }]);
+    }
+    async function uploadFile(file, folder) {
+      // mock 模式：data URL 直接当链接
+      return await new Promise((res, rej) => {
+        const fr = new FileReader();
+        fr.onload = () => res(fr.result);
+        fr.onerror = rej;
+        fr.readAsDataURL(file);
+      });
     }
     async function reviewOrder(id, approved, uid) {
       const list = accs();
@@ -333,9 +344,24 @@ const DB = (() => {
       }
       if (error) throw new Error(error.message);
     }
-    async function submitOrder(id, uid) {
+    async function submitOrder(id, uid, deliverableFile) {
       const { error } = await client.rpc("submit_order", { p_order_id: id, p_actor_id: uid });
       if (error) throw new Error(error.message);
+      if (deliverableFile) {
+        const url = await uploadFile(deliverableFile, "deliverables");
+        const { error: e2 } = await client.from("orders").update({ deliverable_url: url }).eq("id", id);
+        if (e2) throw new Error(e2.message);
+      }
+    }
+    async function uploadFile(file, folder) {
+      const ext = (file.name.split(".").pop() || "bin").toLowerCase();
+      const path = `${folder}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+      const { error } = await client.storage.from("uploads").upload(path, file, {
+        upsert: false,
+        contentType: file.type || "application/octet-stream",
+      });
+      if (error) throw new Error("文件上传失败：" + error.message);
+      return client.storage.from("uploads").getPublicUrl(path).data.publicUrl;
     }
     async function reviewOrder(id, approved, uid) {
       const { error } = await client.rpc("review_order", {
