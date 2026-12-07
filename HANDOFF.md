@@ -14,6 +14,10 @@ submitted → completed + 服务关闭，或驳回回 accepted 供重新提交�
 2026-12-06 新增交付验收环节，修复任务详情页 isMine 误用 publisher_id 的线上 bug。
 **任务被接取后（进行中/待验收）禁止删除**：前端按钮禁用 + deleteTask 查活跃订单拦截（mock/真实双模式，
 仅前端拦截不够，后端也拦——直接调 DB.deleteTask 会被拒）。
+**站内通知**：任务被接取、接取人提交交付时，accept_task/submit_order RPC 自动给发布者插
+notifications 行（user_id/task_id/type accepted|submitted/message）。前端顶栏 🔔 铃铛 +
+未读角标（refreshUnread 每次路由切换刷新）+ /notifications 通知页（点条目跳任务详情，
+「全部标为已读」）。免费档读副本偶有延迟，角标可能慢一拍，刷新路由即纠正。
 
 ## 认证（手机号体系，邮箱已废弃）
 邮箱体系废弃原因：supabase.co 国内不可达。手机号体系：
@@ -30,6 +34,7 @@ submitted → completed + 服务关闭，或驳回回 accepted 供重新提交�
 ## 数据库结构
 - profiles（id uuid 主键,nickname,role）；services（任务：status active/in_progress/closed）
 - orders（接取记录：status pending/accepted/**submitted**/completed/cancelled）；phone_users；sms_codes
+- notifications（user_id/task_id/type accepted|submitted/message/read/created_at；RLS 全放宽）
 - 函数：accept_task / complete_task / submit_order(p_order_id, p_actor_id) /
   review_order(p_order_id, p_actor_id, p_approved) / phone_auth / is_email_confirmed
 - RLS：services、orders、profiles 的读/写策略均已放宽为 using(true)（手机号用户无 auth 会话，
