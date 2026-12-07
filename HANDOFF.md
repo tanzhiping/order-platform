@@ -52,6 +52,9 @@ git push origin master:gh-pages   # 网络不稳，失败重试几次
 git remote set-url origin https://github.com/tanzhiping/order-platform.git
 # 等 1-2 分钟 Pages 重建，浏览器验证
 ```
+⚠️ **每次改 css/js 必须同步改 index.html 的版本号**（`?v=xxx`，css+4 个 js，
+supabase.min.js 太大不动）：手机浏览器缓存旧文件，用户会看到"没变化"。
+2026-12-07 就是这个坑。
 Edge Function 部署：`SUPABASE_ACCESS_TOKEN=<PAT> npx supabase functions deploy <name> --project-ref zwkhferqubmohdzqqvzz --no-verify-jwt --yes`
 SQL 迁移：POST https://api.supabase.com/v1/projects/zwkhferqubmohdzqqvzz/database/query
 （一次一条语句；`$$` 函数体别用 split(";") 拆）
